@@ -49,14 +49,14 @@ const pageKept = (page: Page) =>
       { timeout: 20_000 },
     )
     .toBe(true);
-async function counter(page: Page) {
+async function counter(page: Page, offlinePage = true) {
   await countPrints(page);
   await page.goto("/sell");
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByLabel(/Money in the cash box now/).fill("100");
   await page.getByRole("button", { name: "Open the shift" }).click();
   await expect(page.getByTestId("find")).toBeVisible();
-  await pageKept(page);
+  if (offlinePage) await pageKept(page);
 }
 async function sellOne(page: Page, name: string) {
   await page.getByTestId("find").fill(name);
@@ -397,7 +397,7 @@ test("half an answer, or the login page of a Wi-Fi: the computer keeps selling, 
   const p = await newProduct();
   // Safari lets a test change an answer only when the page has no service worker.
   const page = await loginAs(browser, PHONES.cashier, { serviceWorkers: "block" });
-  await counter(page);
+  await counter(page, false);
   for (const [text, type] of [
     ['{"start":{"now":"2026-12', "application/json"],
     ["<html>Welcome! Please accept our rules.</html>", "text/html"],
