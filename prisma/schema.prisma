@@ -709,6 +709,7 @@ model SaleLine {
 
   @@index([saleId])
   @@index([productId])
+  @@index([name(ops: raw("gin_trgm_ops"))], map: "SaleLine_name_trgm", type: Gin)
 }
 
 model SaleLineBatch {
@@ -737,6 +738,7 @@ model SalePayment {
   number  String  @default("") // payment number
 
   @@index([saleId])
+  @@index([number(ops: raw("gin_trgm_ops"))], map: "SalePayment_number_trgm", type: Gin)
 }
 
 model SaleReturn {

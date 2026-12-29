@@ -6,24 +6,25 @@ import { OrderInput } from "@/modules/buying/rules";
 import { readOrder, saveOrder } from "@/modules/buying/service";
 
 export const GET = route({ perm: ["buying.view", "stock.receive"], feature: "buying" }, async ({ user, params }) => {
-  const o = await readOrder(user, params.id);
+  // The raw lines have the buying prices, so they do not go out with the order.
+  const { lines: raw, supplier, ...order } = await readOrder(user, params.id);
   const seeCost = can(user, "costs.view");
   const [products, deliveries] = await Promise.all([
     db.product.findMany({
-      where: { id: { in: o.lines.map((l) => l.productId) } },
+      where: { id: { in: raw.map((l) => l.productId) } },
       include: { units: { orderBy: { size: "desc" } } },
     }),
     db.delivery.findMany({
-      where: { orderId: o.id },
+      where: { orderId: order.id },
       orderBy: { number: "asc" },
       select: { id: true, number: true, at: true, billNo: true, userName: true },
     }),
   ]);
   const byId = new Map(products.map((p) => [p.id, p]));
   return {
-    order: { ...o, supplier: { id: o.supplier.id, name: o.supplier.name, phone: o.supplier.phone } },
+    order: { ...order, supplier: { id: supplier.id, name: supplier.name, phone: supplier.phone } },
     deliveries,
-    lines: o.lines
+    lines: raw
       .map((l) => {
         const p = byId.get(l.productId)!;
         return {

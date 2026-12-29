@@ -184,7 +184,7 @@ export function Stat({
         {label}
         {icon && <span className={tone ? TONE_TEXT[tone] : undefined}>{icon}</span>}
       </div>
-      <div className="mt-1.5 text-2xl font-bold tracking-tight">{value}</div>
+      <div className="mt-1.5 text-xl font-bold sm:text-2xl tracking-tight">{value}</div>
       {sub && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}
     </div>
   );

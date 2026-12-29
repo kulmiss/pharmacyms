@@ -2,19 +2,11 @@
 // On or off: Settings > Rules. Each one goes out one time, when the alert is new.
 import { addAlert } from "@/lib/alerts";
 import { getSettings } from "@/lib/settings";
+import { WATCHDOG_ALERTS } from "@/modules/watchdog/names";
 import { sendTelegram, telegramReady } from "./telegram";
 
 /** The alerts that the Watchdog page shows. */
-export const WATCHDOG_TYPES = [
-  "watchdog",
-  "health",
-  "shift_diff",
-  "big_discount",
-  "many_returns",
-  "sale_cancelled",
-  "expired_sold",
-  "sale_problem",
-];
+export const WATCHDOG_TYPES = Object.keys(WATCHDOG_ALERTS);
 
 export async function tellOwner(a: Parameters<typeof addAlert>[0]) {
   if (!(await addAlert(a))) return false;

@@ -10,7 +10,7 @@ const num = (v: unknown) => Number(v ?? 0);
 
 export type StockShow = "" | "low" | "out" | "below" | "instock";
 export const STOCK_SORTS = {
-  name: sql`p.name`,
+  name: sql`x.name`,
   qty: sql`x.qty`,
   expiry: sql`x.expiry`,
   value: sql`x.value`,
@@ -50,27 +50,28 @@ export async function stockList(o: {
     instock: sql`AND x.qty > 0`,
   }[o.show];
   const order = o.sort
-    ? sql`${STOCK_SORTS[o.sort]} ${o.dir === "asc" ? sql`ASC` : sql`DESC`} NULLS LAST, p.name, p.id`
+    ? sql`${STOCK_SORTS[o.sort]} ${o.dir === "asc" ? sql`ASC` : sql`DESC`} NULLS LAST, x.name, x.id`
     : found
-      ? sql`array_position(${found}::text[], p.id)`
-      : sql`p.name, p.id`;
+      ? sql`array_position(${found}::text[], x.id)`
+      : sql`x.name, x.id`;
+  // One join of products and stock, and one count for each product. Before, two of them were joined: with 20,000 products
+  // the database guessed wrong and the page took 10 seconds.
   const rows = await db.$queryRaw<StockRow[]>`
     WITH per AS (
       SELECT "productId", "branchId", sum(qty) AS qty, sum(greatest(qty, 0) * cost) AS value,
              min(expiry) FILTER (WHERE qty > 0) AS expiry, bool_or(qty < 0) AS below
       FROM "Batch" ${o.branchId ? sql`WHERE "branchId" = ${o.branchId}` : empty} GROUP BY 1, 2
     ), x AS (
-      SELECT b."productId", sum(b.qty) AS qty, sum(b.value) AS value, min(b.expiry) AS expiry,
-             bool_or(${LOW}) AS low, bool_or(b.below) AS below, true AS carried
-      FROM per b JOIN "Product" p ON p.id = b."productId"
-      LEFT JOIN "ProductPlace" pl ON pl."productId" = b."productId" AND pl."branchId" = b."branchId"
-      GROUP BY 1
+      SELECT p.id, p.name, p.active, coalesce(sum(b.qty), 0) AS qty, coalesce(sum(b.value), 0) AS value,
+             min(b.expiry) AS expiry, coalesce(bool_or(${LOW}), false) AS low, coalesce(bool_or(b.below), false) AS below,
+             count(b."productId") > 0 AS carried
+      FROM "Product" p LEFT JOIN per b ON b."productId" = p.id
+      LEFT JOIN "ProductPlace" pl ON pl."productId" = p.id AND pl."branchId" = b."branchId"
+      WHERE true ${found ? sql`AND p.id IN (${join(found)})` : empty} ${o.group ? sql`AND p."groupName" = ${o.group}` : empty}
+      GROUP BY p.id
     )
-    SELECT p.id, coalesce(x.qty, 0) AS qty, coalesce(x.value, 0) AS value, x.expiry, coalesce(x.low, false) AS low,
-           coalesce(x.carried, false) AS carried, count(*) OVER () AS total
-    FROM "Product" p LEFT JOIN x ON x."productId" = p.id
-    WHERE (p.active OR x.qty <> 0) ${found ? sql`AND p.id IN (${join(found)})` : empty}
-      ${o.group ? sql`AND p."groupName" = ${o.group}` : empty} ${show}
+    SELECT x.id, x.qty, x.value, x.expiry, x.low, x.carried, count(*) OVER () AS total
+    FROM x WHERE (x.active OR x.qty <> 0) ${show}
     ORDER BY ${order} LIMIT ${o.take} OFFSET ${o.skip}`;
   const products = await db.product.findMany({
     where: { id: { in: rows.map((r) => r.id) } },

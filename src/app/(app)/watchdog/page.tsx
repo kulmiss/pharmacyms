@@ -19,35 +19,9 @@ import type { ApiData } from "@/lib/api-types";
 import type { GET } from "@/app/api/v1/watchdog/route";
 import { useApp } from "@/components/app-context";
 import { BarChart } from "@/components/charts";
-import {
-  Badge,
-  Button,
-  Empty,
-  PageHeader,
-  Skeleton,
-  Stat,
-  Tabs,
-  clsx,
-  useToast,
-  type BadgeColor,
-} from "@/components/ui";
+import { Badge, Button, Empty, PageHeader, Skeleton, Stat, Tabs, clsx, useToast } from "@/components/ui";
 import { many } from "@/lib/plural";
-
-const TYPES: Record<string, { label: string; color: BadgeColor }> = {
-  watchdog: { label: "Strange activity", color: "amber" },
-  money_diff: { label: "Money difference", color: "red" },
-  health: { label: "System", color: "red" },
-  big_discount: { label: "Big discount", color: "amber" },
-  returns: { label: "Many returns", color: "blue" },
-};
-
-const JOB_NAMES: Record<string, string> = {
-  "summary.daily": "Send the daily summary to Telegram",
-  "watchdog.check": "Look for strange activity",
-  "health.check": "Check system health",
-  "outside.alerts": "Send phone alerts (Telegram)",
-  "backup.report": "Send the backup to Telegram",
-};
+import { JOB_NAMES, WATCHDOG_ALERTS as TYPES } from "@/modules/watchdog/names";
 
 /** "6 minutes", "5 hours", "3 days". Before, a new start showed "0.1 hours". */
 const runningFor = (hours: number) =>
@@ -81,7 +55,7 @@ export default function WatchdogPage() {
     <div>
       <PageHeader
         title="Watchdog"
-        sub="It watches the system for you: strange activity, money problems, late items and system health."
+        sub="It watches the system for you: strange activity, money problems and system health."
       />
       <Tabs
         tabs={[
@@ -105,19 +79,21 @@ export default function WatchdogPage() {
             >
               All
             </button>
-            {Object.entries(TYPES).map(([k, v]) => (
-              <button
-                key={k}
-                onClick={() => setType(k)}
-                aria-pressed={type === k}
-                className={clsx(
-                  "rounded-full border px-3 py-1 text-sm",
-                  type === k ? "border-brand bg-brand text-white" : "border-slate-200 dark:border-slate-700",
-                )}
-              >
-                {v.label} ({counts[k] ?? 0})
-              </button>
-            ))}
+            {Object.entries(TYPES)
+              .filter(([k]) => counts[k] || type === k)
+              .map(([k, v]) => (
+                <button
+                  key={k}
+                  onClick={() => setType(k)}
+                  aria-pressed={type === k}
+                  className={clsx(
+                    "rounded-full border px-3 py-1 text-sm",
+                    type === k ? "border-brand bg-brand text-white" : "border-slate-200 dark:border-slate-700",
+                  )}
+                >
+                  {v.label} ({counts[k] ?? 0})
+                </button>
+              ))}
           </div>
           <div className="card divide-y divide-slate-100 dark:divide-slate-800">
             {!alerts.length && (

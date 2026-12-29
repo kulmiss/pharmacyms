@@ -1155,6 +1155,9 @@ CREATE TRIGGER sale_no_truncate BEFORE TRUNCATE ON "Sale" EXECUTE FUNCTION histo
 -- Fast search with typing mistakes.
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE INDEX "Product_searchText_trgm" ON "Product" USING gin ("searchText" gin_trgm_ops);
+-- Search a sale by the name of a product, or by a payment number.
+CREATE INDEX "SaleLine_name_trgm" ON "SaleLine" USING gin ("name" gin_trgm_ops);
+CREATE INDEX "SalePayment_number_trgm" ON "SalePayment" USING gin ("number" gin_trgm_ops);
 
 -- Only one open shift on one computer.
 CREATE UNIQUE INDEX "Shift_one_open" ON "Shift" ("registerId") WHERE "closedAt" IS NULL;

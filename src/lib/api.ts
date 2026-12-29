@@ -90,6 +90,11 @@ export function route<T>(opts: Opts, h: (c: Ctx) => Promise<T>): Handler<T> {
           400,
         );
       }
+      // The database can not keep the letter "zero" (\u0000). Only a broken program or a bad person sends it.
+      if (/\b22021\b|\b22P05\b/.test((e as Error)?.message ?? "")) {
+        status = 400;
+        return json({ error: "The text has a letter that can not be saved. Please type it again." }, 400);
+      }
       // Prisma "busy" (P2024 no free database connection, P2028 the save waited too long, P2034 two saves
       // touched the same rows and one had to stop): nothing was saved. Ask to try again, not "error 500".
       if (["P2024", "P2028", "P2034"].includes((e as { code?: string })?.code ?? "")) {

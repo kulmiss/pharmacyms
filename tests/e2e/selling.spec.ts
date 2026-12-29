@@ -318,16 +318,20 @@ test("a barcode scanner: it adds the right unit; an unknown code says so", async
 
 test("a manager closes a forgotten shift, and turns a computer off", async ({ browser }) => {
   const page = await counter(browser);
+  const letter = /\(([A-Z]+)\)/.exec((await page.getByText(/^Main Street · /).textContent())!)![1];
   const boss = await loginAs(browser, PHONES.owner);
   await boss.goto("/shifts?only=open");
-  await see(boss, "Carl Cashier").click();
+  // The other tests have open shifts too: close only the one of this computer.
+  await boss
+    .getByRole("row")
+    .filter({ has: boss.getByRole("cell", { name: letter, exact: true }) })
+    .click();
   await boss.getByRole("button", { name: "Close this shift" }).click();
   await boss.getByLabel(/Money in the cash box/).fill("100");
   await boss.getByRole("dialog").getByRole("button", { name: "Close the shift" }).click();
   await expect(see(boss, "Right")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Open your shift" })).toBeVisible();
-  const letter = /\(([A-Z]+)\)/.exec((await page.getByText(/^Main Street · /).textContent())!)![1];
   await boss.goto("/computers");
   await boss.getByPlaceholder("Search by name or letter").fill(letter);
   await boss.getByRole("cell", { name: letter, exact: true }).click();

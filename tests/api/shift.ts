@@ -25,11 +25,16 @@ export async function openBox(): Promise<Register> {
 }
 
 export type Line = { productId: string; unitSize: number; qty: number; price: number; taxPercent: number };
-export async function sellLines(box: Register, items: Line[], discount = 0) {
+export async function sellLines(
+  box: Register,
+  items: Line[],
+  discount = 0,
+  { inside = true, decimals = 2 }: { inside?: boolean; decimals?: number } = {},
+) {
   const cashier = await login(PHONES.cashier);
   const worker = { id: (await call(cashier, "GET", "/auth/me")).data.user.id, token: "" };
   const lines = items.map((l) => ({ ...l, name: "x", unitName: "unit" }));
-  const { total } = saleMoney(lines, discount, true, 2);
+  const { total } = saleMoney(lines, discount, inside, decimals);
   const data = {
     id: randomUUID() as string,
     number: `${box.letter}-${String(++box.n).padStart(6, "0")}`,
@@ -40,7 +45,7 @@ export async function sellLines(box: Register, items: Line[], discount = 0) {
     worker,
     lines,
     discount,
-    tax: { name: "VAT", inside: true },
+    tax: { name: "VAT", inside },
     total,
     payments: [{ kind: "CASH", amount: total, given: total }],
   };
