@@ -145,7 +145,7 @@ export const watchPhotos = (f: () => void) => {
 };
 export const PHOTO_WAIT = "Please wait. The photo is not ready yet.";
 
-export async function upload(file: File, folder: "proof" | "items" | "branding" | "damage") {
+export async function upload(file: File, folder: "products" | "branding") {
   count(1);
   try {
     // A logo often has no background. As a JPEG the empty part became black, so it stays a PNG.

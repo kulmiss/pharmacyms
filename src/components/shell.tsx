@@ -17,6 +17,7 @@ import {
   Search,
   Sun,
   KeyRound,
+  Pill,
   UserCog,
   X,
 } from "lucide-react";
@@ -689,6 +690,14 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
               sub: `Page · ${g.label}`,
             });
     const d = deb.length >= 2 ? data : undefined;
+    for (const p of d?.products ?? [])
+      out.push({
+        key: "d" + p.id,
+        href: `/products/${p.id}`,
+        icon: <Pill className="h-4 w-4" />,
+        title: p.name,
+        sub: ["Product", p.generic, p.active ? "" : "turned off"].filter(Boolean).join(" · "),
+      });
     for (const u of d?.workers ?? [])
       out.push({
         key: "u" + u.id,
@@ -740,7 +749,7 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
             autoFocus
             className="h-12 flex-1 bg-transparent text-sm outline-none"
             aria-label="Search"
-            placeholder="Page or name"
+            placeholder="Page, product or worker"
             value={q}
             onChange={(e) => {
               setQ(e.target.value);

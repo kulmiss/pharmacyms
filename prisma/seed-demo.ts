@@ -2,6 +2,8 @@
 // It is a pharmacy in Kenya with 2 branches. Every demo account has the password "demo1234".
 import { PrismaClient } from "@prisma/client";
 import { hash } from "@node-rs/bcrypt";
+import { searchTextOf } from "../src/modules/products/rules";
+import { DEMO_PRODUCTS } from "./demo-products";
 import { baseSeed } from "./seed";
 
 const db = new PrismaClient();
@@ -87,7 +89,42 @@ async function main() {
       update: { ...data, roles: { set: roles } },
     });
   }
+  await addProducts();
   console.log(`Demo data is ready. Every account has the password "${PASSWORD}".`);
+}
+
+/** The demo products. A second run changes nothing. */
+async function addProducts() {
+  for (const p of DEMO_PRODUCTS) {
+    const boxes = {
+      kind: p.kind ?? "MEDICINE",
+      name: p.name,
+      generic: p.generic ?? "",
+      strength: p.strength ?? "",
+      form: p.form ?? "",
+      brand: p.maker === "Softy" ? "Softy" : "",
+      groupName: p.group,
+      maker: p.maker ?? "",
+      shelf: p.shelf,
+      needsPaper: p.paper ?? false,
+      taxPercent: p.tax ?? null,
+      lowStock: p.low ?? 0,
+    };
+    if (await db.product.findFirst({ where: { name: p.name, strength: boxes.strength }, select: { id: true } }))
+      continue;
+    await db.product.create({
+      data: {
+        ...boxes,
+        searchText: searchTextOf(boxes),
+        units: { create: p.units.map(([name, size, price, sell = true]) => ({ name, size, price, sell })) },
+        prices: {
+          create: p.units
+            .filter((u) => u[2])
+            .map(([unitName, , newPrice]) => ({ unitName, newPrice, userName: "Demo data" })),
+        },
+      },
+    });
+  }
 }
 
 main()

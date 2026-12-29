@@ -15,6 +15,9 @@ export function unitCount(n: number, name: string) {
   return `${n} ${name}s`;
 }
 
+/** "strip" -> "strips", "box" -> "boxes". */
+export const unitsName = (name: string) => unitCount(2, name).slice(2);
+
 /** From the biggest unit to the smallest one. */
 export const bigFirst = <T extends Unit>(units: T[]) => [...units].sort((a, b) => b.size - a.size);
 

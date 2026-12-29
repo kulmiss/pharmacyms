@@ -6,6 +6,7 @@ const chrome = process.env.PW_CHROMIUM_PATH ? { launchOptions: { executablePath:
 // Browser tests for the most important flows. They run against the TEST app (scripts/test-server.sh).
 export default defineConfig({
   testDir: "tests/e2e",
+  globalSetup: "./tests/e2e/before-all.ts",
   workers: 1,
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,

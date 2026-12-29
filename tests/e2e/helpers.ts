@@ -31,3 +31,6 @@ export async function noSideScroll(page: Page) {
   const out = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(out, `${page.url()} is too wide`).toBeLessThanOrEqual(0);
 }
+
+/** The text that a person can see. A list is in the page two times: as a table (computer) and as cards (phone). */
+export const see = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true }).first();

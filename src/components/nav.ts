@@ -6,10 +6,12 @@ import {
   Home,
   KeyRound,
   PanelsTopLeft,
+  Pill,
   Radio,
   ScrollText,
   Settings,
   ShieldAlert,
+  Tags,
   ToggleRight,
   UserCog,
 } from "lucide-react";
@@ -32,6 +34,13 @@ export const NAV: NavGroup[] = [
   {
     label: "Every day",
     items: [{ href: "/", label: "Home", icon: Home }],
+  },
+  {
+    label: "Products",
+    items: [
+      { href: "/products", label: "Products", icon: Pill, perm: "products.view" },
+      { href: "/products/prices", label: "Price changes", icon: Tags, perm: "products.view" },
+    ],
   },
   {
     label: "Reports and alerts",

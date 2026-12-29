@@ -2,7 +2,7 @@ import { mkdir, writeFile, readFile } from "fs/promises";
 import { createHash, createHmac, randomBytes } from "crypto";
 import path from "path";
 
-// Keeps photos (payment proof, item photos, logos).
+// Keeps photos (product photos, logos).
 // STORAGE=local -> a folder on this computer. STORAGE=s3 -> cloud storage.
 
 const ALLOWED = new Map([
@@ -74,7 +74,7 @@ function startsWithSvgTag(t: string) {
 /** Is this one of our own uploaded files? (For links saved with payments and boxes.) */
 export function isOurFile(url: string | null | undefined) {
   if (!url) return true;
-  if (/^\/api\/v1\/files\/(proof|items|branding|damage)\/[\w./-]+$/.test(url) && !url.includes("..")) return true;
+  if (/^\/api\/v1\/files\/(products|branding)\/[\w./-]+$/.test(url) && !url.includes("..")) return true;
   const base = process.env.S3_PUBLIC_URL?.replace(/\/$/, "");
   return !!base && url.startsWith(base + "/") && !url.includes("..");
 }

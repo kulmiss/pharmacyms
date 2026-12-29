@@ -5,12 +5,13 @@
 import { companyName } from "@/lib/company";
 import type { HelpBlock, HelpTopic } from "./types";
 import { GENERAL_TOPICS } from "./topics-general";
+import { STOCK_TOPICS } from "./topics-stock";
 import { OWNER_TOPICS } from "./topics-owner";
 
 export type { HelpBlock, HelpTopic, HelpWho } from "./types";
 
 /** The order here is the order in the guide. */
-export const HELP_TOPICS: HelpTopic[] = [...GENERAL_TOPICS, ...OWNER_TOPICS];
+export const HELP_TOPICS: HelpTopic[] = [...GENERAL_TOPICS, ...STOCK_TOPICS, ...OWNER_TOPICS];
 
 export type HelpViewer = {
   can: (perm: string) => boolean;
