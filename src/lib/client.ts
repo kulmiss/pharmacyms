@@ -38,6 +38,22 @@ const NO_ANSWER = "No connection. Check your internet, then try again.";
 
 export const apiAddress = (path: string) => (path.startsWith("/api") ? path : `/api/v1${path}`);
 
+/** How many times this page has changed something on the server. */
+let changes = 0;
+
+/**
+ * An answer that was asked for before a save is old when it comes after the save. On slow internet this happened: a
+ * worker received the products of an order, and the page of the order still said "Ordered". So we ask again.
+ * Not for ever: other things on the page can also save in the background.
+ */
+async function askFresh<T>(ask: () => Promise<T>): Promise<T> {
+  for (let again = 0; ; again++) {
+    const before = changes;
+    const answer = await ask();
+    if (changes === before || again === 2) return answer;
+  }
+}
+
 export async function api<T = unknown>(
   path: string,
   opts: {
@@ -64,6 +80,7 @@ export async function api<T = unknown>(
   }).catch(() => {
     throw new ClientError(0, NO_ANSWER);
   });
+  if (opts.method ? opts.method !== "GET" : opts.body || opts.form) changes++;
   if (res.headers.get(UPDATING_HEADER)) updating?.();
   const inApp = typeof window !== "undefined" && !location.pathname.startsWith("/login");
   if (res.status === 401 && inApp && !opts.stay && !path.startsWith("/auth/login") && !loggedOut?.()) {
@@ -123,14 +140,14 @@ export function errorStatus(e: unknown): number | undefined {
 }
 
 /** For useSWR. Give the answer type to useSWR: useSWR<ApiData<typeof GET>>(url, fetcher). */
-export const fetcher = <T>(url: string) => api<T>(url);
+export const fetcher = <T>(url: string) => askFresh(() => api<T>(url));
 
 /**
  * For a check that also runs while the worker looks at another tab. Then it says "x-background", so the server does
  * not count it as work: the auto logout and "Online now" stay right (see getUserByToken).
  */
 export const backgroundFetcher = <T>(url: string) =>
-  api<T>(url, document.hidden ? { headers: { "x-background": "1" } } : {});
+  askFresh(() => api<T>(url, document.hidden ? { headers: { "x-background": "1" } } : {}));
 
 // How many photos are on their way to the server now. Before, "Save" could be pressed while a photo was still going,
 // and the item was saved without it.

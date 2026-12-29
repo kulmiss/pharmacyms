@@ -48,3 +48,12 @@ export const countPrints = (page: Page) =>
   });
 export const expectPrinted = (page: Page, times = 1) =>
   expect.poll(() => page.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0)).toBe(times);
+
+/** Types into "Find a product" and presses Enter. First it waits until the code of the page runs: before that, the box is
+ * only a picture of a box, and a test types faster than any person. */
+export async function scan(page: Page, text: string) {
+  const box = page.getByRole("combobox", { name: "Find a product" });
+  await expect.poll(() => box.evaluate((e) => Object.keys(e).some((k) => k.startsWith("__reactProps")))).toBe(true);
+  await box.fill(text);
+  await box.press("Enter");
+}

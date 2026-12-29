@@ -221,3 +221,15 @@ export function cashIdeas(amount: number): number[] {
   }
   return [...out].sort((a, b) => a - b).slice(0, 4);
 }
+
+/**
+ * The open sale after a new start. The database knows which sale is open. If the note is about the same sale, it is
+ * the newest: a finished or held sale has another id, so it never comes back from the note.
+ */
+export function newestCart(saved: Cart | undefined, note: string | null): Cart | undefined {
+  try {
+    const n = JSON.parse(note ?? "null") as Cart | null;
+    if (n?.lines && (!saved || saved.id === n.id)) return n;
+  } catch {}
+  return saved;
+}

@@ -1,7 +1,6 @@
-import { type Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { call, login } from "../api/helpers";
-import { loginAs, noSideScroll, PHONES, see } from "./helpers";
+import { loginAs, noSideScroll, PHONES, see, scan } from "./helpers";
 
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 async function newProduct() {
@@ -14,10 +13,6 @@ async function newProduct() {
     ].concat({ name: "pill", size: 1, price: 1.2 }),
   });
   return { id: r.data.product.id as string, name };
-}
-async function scan(page: Page, text: string) {
-  await page.getByRole("combobox", { name: "Find a product" }).fill(text);
-  await page.getByRole("combobox", { name: "Find a product" }).press("Enter");
 }
 
 test("order, receive a part, check the bill, pay it, give some back @phone", async ({ browser, contextOptions }) => {
@@ -56,6 +51,7 @@ test("order, receive a part, check the bill, pay it, give some back @phone", asy
 
   // The bill is on the page of the supplier: pay a part of it.
   await page.goto("/buying/suppliers");
+  await page.getByPlaceholder("Search by name or phone").fill(supplier);
   await see(page, supplier).click();
   await expect(see(page, "Bill X-1")).toBeVisible();
   await page.getByRole("button", { name: "Pay", exact: true }).filter({ visible: true }).nth(1).click();
@@ -111,4 +107,75 @@ test("pick products in What to buy and make an order", async ({ browser }) => {
   await page.getByRole("button", { name: "Make an order" }).click();
   await expect(see(page, `1. ${name}`)).toBeVisible();
   await expect(page.getByLabel("How many")).not.toHaveValue("");
+});
+
+test("slow internet: the order shows what came in, not an old answer from before the save", async ({
+  browser,
+  contextOptions,
+}) => {
+  const p = await newProduct();
+  const manager = await login(PHONES.manager);
+  const supplier = await call(manager, "POST", "/suppliers", { name: `Slow ${unique()}` });
+  const order = await call(manager, "POST", "/orders", {
+    supplierId: supplier.data.supplier.id,
+    lines: [{ productId: p.id, unitSize: 100, qty: 5, cost: 60 }],
+  });
+  const id = order.data.order.id as string;
+  const page = await loginAs(browser, PHONES.manager, contextOptions);
+  await page.goto(`/buying/orders/${id}`);
+  await expect(see(page, "Ordered")).toBeVisible();
+  await page.waitForTimeout(500); // like a person: this answer is done
+
+  // The page to receive asks for the order again. This answer stays on the way until the products are saved.
+  let arrive = () => {};
+  const saved = new Promise<void>((ok) => (arrive = ok));
+  let late = 0;
+  await page.route(`**/api/v1/orders/${id}`, async (route) => {
+    if (late++) return route.continue();
+    const old = await route.fetch();
+    await saved;
+    await route.fulfill({ response: old });
+  });
+  await page.getByRole("button", { name: "Receive" }).click();
+  await expect(page.getByLabel("How many")).toHaveValue("5");
+  await page.getByLabel("How many").fill("2");
+  await page.getByLabel("Batch number").fill("SLOW1");
+  await page.getByRole("textbox", { name: "Expiry date" }).fill("03/2099");
+  await page.getByRole("button", { name: "Put in stock" }).click();
+  await expect(page).toHaveURL(new RegExp(`/buying/orders/${id}$`));
+  await expect(page.getByRole("heading", { name: /^Order \d+/ })).toBeVisible();
+  arrive();
+  await expect(see(page, "A part is here")).toBeVisible();
+  expect(late).toBeGreaterThan(1);
+});
+
+test("type a search and click the row at once: the page opens, and Back shows the search again @phone", async ({
+  browser,
+  contextOptions,
+}) => {
+  const p = await newProduct();
+  const owner = await login(PHONES.owner);
+  const name = `Fast ${unique()}`;
+  await call(owner, "POST", "/suppliers", { name });
+  const page = await loginAs(browser, PHONES.owner, contextOptions);
+  // Slow internet: the next page needs a moment.
+  await page.route(/_rsc=/, async (route) => {
+    await new Promise((ok) => setTimeout(ok, 800));
+    await route.continue().catch(() => {});
+  });
+  // One list searches on the screen, the other one asks the server.
+  for (const [path, box, text, part] of [
+    ["/buying/suppliers", "Search by name or phone", name, "q-"],
+    [`/products?q=${encodeURIComponent(p.name.slice(0, -1))}`, "Search by name, medicine or barcode", p.name, "q="],
+  ] as const) {
+    await page.goto(path);
+    const row = page.getByText(text).filter({ visible: true }).first();
+    await expect(row).toBeVisible();
+    await page.getByPlaceholder(box).filter({ visible: true }).first().fill(text);
+    await row.click();
+    await expect(page.getByRole("heading", { name: text })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(part));
+    await expect(page.getByPlaceholder(box).filter({ visible: true }).first()).toHaveValue(text);
+  }
 });

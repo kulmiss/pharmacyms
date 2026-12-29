@@ -6,6 +6,7 @@ import {
   changeLine,
   emptyCart,
   firstUnit,
+  newestCart,
   nextExpiry,
   payPlan,
   stockOf,
@@ -231,4 +232,14 @@ describe("the receipt", () => {
     expect(text(h)).toContain("CANCELLED");
     expect(text(h)).not.toMatch(/VAT|Carl|Discount/);
   });
+});
+
+it("the open sale after the browser was closed: the newest one, and never a finished sale again", () => {
+  const line = (qty: number) => ({ key: "k", qty }) as unknown as Cart["lines"][number];
+  const old: Cart = { ...emptyCart("a"), lines: [line(1)] };
+  const newer: Cart = { ...emptyCart("a"), lines: [line(1), line(2)] };
+  expect(newestCart(old, JSON.stringify(newer))).toEqual(newer); // the database was too slow
+  expect(newestCart(undefined, JSON.stringify(newer))).toEqual(newer); // the first sale of this computer
+  expect(newestCart(emptyCart("b"), JSON.stringify(newer))).toEqual(emptyCart("b")); // "a" is finished
+  for (const bad of [null, "", "{", "7", '{"id":"a"}']) expect(newestCart(old, bad)).toEqual(old);
 });

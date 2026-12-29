@@ -14,6 +14,8 @@ export const rememberAddress = () => {
 function put(query: URLSearchParams) {
   const text = query.toString();
   const url = location.pathname + (text ? `?${text}` : "");
+  // Nothing new: do not touch it. A change of the address stops a page that is just being opened.
+  if (url === now()) return;
   // Only our own marks for the Back button are kept (see layers.tsx and leave-guard.tsx). Next.js adds its own part.
   const { windowStep, underStep, leaveGuard } = window.history.state ?? {};
   try {
@@ -96,7 +98,23 @@ export function useAddressSearch(key = "q", wait = 250, onReady?: () => void) {
       setReady(text);
       onReady?.();
     }, wait);
-    return () => clearTimeout(t);
+    // A fast person types and clicks a row at once. The address must be right before the click opens the next page:
+    // changing it a moment later stopped that page, and nothing happened.
+    const before = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== "Enter") return;
+      setAddress((query) => {
+        if (text) query.set(key, text);
+        else query.delete(key);
+        if (onReady) query.delete("page"); // a new search starts at page 1
+      });
+    };
+    document.addEventListener("click", before, true);
+    document.addEventListener("keydown", before, true);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("click", before, true);
+      document.removeEventListener("keydown", before, true);
+    };
   }, [text, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   return { text, setText, ready };
 }

@@ -12,7 +12,7 @@ import type { CounterProduct } from "@/modules/sales/counter-types";
 import type { GET as StartGet } from "@/app/api/v1/sell/start/route";
 import type { GET as CatalogGet } from "@/app/api/v1/sell/catalog/route";
 import type { POST as EventPost } from "@/app/api/v1/sell/event/route";
-import { emptyCart, type Cart, type Pending } from "./cart";
+import { emptyCart, newestCart, type Cart, type Pending } from "./cart";
 import {
   allProducts,
   allReceipts,
@@ -70,8 +70,6 @@ type State = {
   logo: string;
   /** Only on the page for "no internet": who typed the PIN. pin = it could not be checked here. */
   me: { id: string; pin?: string } | null;
-  /** Who is logged in on the server. On the page for "no internet" this can be another person than "me". */
-  session: string | null;
 };
 export type ShiftResult = Extract<Answer, { shift: unknown }>["shift"] | null;
 
@@ -110,7 +108,6 @@ let state: State = {
   people: {},
   logo: "",
   me: null,
-  session: null,
 };
 const listeners = new Set<() => void>();
 function set(patch: Partial<State>) {
@@ -181,6 +178,8 @@ async function load() {
       getKv<{ url: string; data: string }>("logo"),
     ]);
   noteWaiting(waiting.length);
+  const openSale = newestCart(cart, cartNote());
+  if (openSale && !cart) await setKv("cart", openSale); // finishing a sale looks for it there
   set({
     register: register ?? null,
     start: start ?? null,
@@ -189,7 +188,7 @@ async function load() {
     waiting,
     pending: pendingOf(waiting),
     shift: shift ?? null,
-    cart: cart ?? emptyCart(newId()),
+    cart: openSale ?? emptyCart(newId()),
     held: held ?? [],
     receipts: newestFirst(receipts),
     clock: clock ?? 0,
@@ -275,7 +274,7 @@ async function news(all: boolean) {
       return next;
     });
     const clock = clockOf(start.now);
-    set({ start, me, session: fresh.worker.id, shift, register, clock, people, online: true, loggedOut: false });
+    set({ start, me, shift, register, clock, people, online: true, loggedOut: false });
     const since = all ? undefined : await getKv<string>("since");
     const c = await api<ApiData<typeof CatalogGet>>(
       `/sell/catalog${since ? `?since=${encodeURIComponent(since)}` : ""}`,
@@ -295,6 +294,12 @@ async function news(all: boolean) {
     throw e;
   }
 }
+/** Whose login is in this browser now? null = nobody, or no answer. */
+export const whoIsLoggedIn = () =>
+  api<ApiData<typeof StartGet>>("/sell/start", { headers: headers(), stay: true }).then(
+    (r) => r.start?.worker.id ?? null,
+    () => null,
+  );
 /** Who can start here without internet. Forgets people who left, and an old PIN. */
 export function peopleNow(old: People, start: Pick<Start, "worker" | "people">): People {
   const out: People = {};
@@ -546,8 +551,21 @@ export function setCart(change: (c: Cart) => Cart) {
   const cart = change(state.cart);
   if (cart === state.cart) return;
   set({ cart });
+  // Two places. The database needs a moment. When the browser is closed in that moment, the last product was gone.
+  // localStorage is ready at once.
+  try {
+    localStorage.setItem(CART_NOTE, JSON.stringify(cart));
+  } catch {}
   void setKv("cart", cart).catch(() => {});
 }
+const CART_NOTE = "counter-cart";
+const cartNote = () => {
+  try {
+    return localStorage.getItem(CART_NOTE);
+  } catch {
+    return null;
+  }
+};
 export const clearCart = () => setCart(() => emptyCart(newId()));
 
 export async function holdCart(note: string, total: number) {

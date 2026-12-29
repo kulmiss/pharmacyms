@@ -87,6 +87,13 @@ test("no internet, the browser closes in the middle of a sale: PIN, sell, close 
   await counter(page);
   const letter = /\(([A-Z]+)\)/.exec((await page.getByText(/^Main Street · /).textContent())!)![1];
   await sellOne(page, p.name);
+  // A very slow disk: the browser closes before the open sale is in the database. That product was lost before.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      return key === "cart" ? this.get("cart") : key === undefined ? put.call(this, value) : put.call(this, value, key);
+    };
+  });
   await page.getByTestId("find").fill(p.name);
   await page.getByTestId("find").press("Enter");
   await expect(page.getByTestId("cart-line")).toHaveCount(1);
@@ -271,11 +278,20 @@ test("another worker starts with a PIN: later this person logs in with the own n
   await start(page);
   await sellOne(page, p.name);
   const number = /Sale (\S+)/.exec((await page.getByText(/^Sale .* is saved$/).textContent())!)![1];
+  // The news about who is logged in comes late. Before, the link then opened the account of the cashier.
+  let letIn = () => {};
+  const wait = new Promise<void>((ok) => (letIn = ok));
+  await page.route("**/api/v1/sell/start", async (r) => {
+    await wait;
+    await r.continue();
+  });
   await line.mend(ctx);
   await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 30_000 });
   const list = await call(await login(PHONES.manager), "GET", `/sales?page=1&q=${number}`);
   expect(list.data.sales[0]).toMatchObject({ userName: name, problem: false });
   await page.getByRole("link", { name: "open the whole system" }).click();
+  await page.waitForTimeout(500);
+  letIn();
   await expect(page).toHaveURL(/\/login/);
 });
 

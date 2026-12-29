@@ -1,7 +1,6 @@
-import { type Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { call, login } from "../api/helpers";
-import { loginAs, noSideScroll, PHONES, see } from "./helpers";
+import { loginAs, noSideScroll, PHONES, see, scan } from "./helpers";
 
 /** A new product, made through the API. */
 async function newProduct(more: object = {}) {
@@ -21,10 +20,6 @@ const receive = async (id: string, qty = 3) =>
   call(await login(PHONES.manager), "POST", "/deliveries", {
     lines: [{ productId: id, unitSize: 100, qty, cost: 60, batchNo: "B1", expiry: "2099-01-31" }],
   });
-async function scan(page: Page, text: string) {
-  await page.getByRole("combobox", { name: "Find a product" }).fill(text);
-  await page.getByRole("combobox", { name: "Find a product" }).press("Enter");
-}
 
 test("receive a delivery, see it on the product, take some out @phone", async ({ browser, contextOptions }) => {
   const p = await newProduct();

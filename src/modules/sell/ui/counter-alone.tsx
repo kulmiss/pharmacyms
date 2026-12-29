@@ -7,7 +7,7 @@ import { IdleLogout, LoginAgain, logOut } from "@/components/login-again";
 import { ThemeSwitch } from "@/components/shell";
 import { Alert, Button, Empty, Field, Input, LinkButton, Select, Skeleton, ToastProvider } from "@/components/ui";
 import { errorText } from "@/lib/client";
-import { leaveCounter, loadCounter, startWithPin, useSell, type Start } from "../engine";
+import { leaveCounter, loadCounter, startWithPin, useSell, whoIsLoggedIn, type Start } from "../engine";
 import { useKeepPage } from "../keep-page";
 import { SellPage } from "./sell-page";
 
@@ -75,7 +75,7 @@ function Frame({
   name: string | null;
   children: React.ReactNode;
 }) {
-  const { logo, me, session } = useSell();
+  const { logo, me } = useSell();
   const end = useCallback(() => leaveCounter(), []);
   return (
     <div id="staff-look" className="min-h-screen" style={{ "--head": "3.5rem" } as React.CSSProperties}>
@@ -113,10 +113,13 @@ function Frame({
               href="/sell"
               className="font-semibold underline"
               onClick={(e) => {
-                if (!me || !session || me.id === session) return;
-                // Another worker is still logged in here. This person logs in with the own name.
+                if (!me) return;
+                // Maybe another worker is still logged in here. Then this person must log in with the own name. So ask
+                // now: the news of the server can be late, and not knowing it opened the account of the other worker.
                 e.preventDefault();
-                void logOut("/login?next=/sell");
+                void whoIsLoggedIn().then((id) =>
+                  id === me.id ? location.assign("/sell") : logOut("/login?next=/sell"),
+                );
               }}
             >
               open the whole system
