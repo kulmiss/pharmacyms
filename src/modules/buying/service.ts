@@ -17,6 +17,7 @@ import { workBranch } from "@/modules/stock/branch";
 import { lastCosts } from "@/modules/stock/deliveries";
 import { lockStock, moveStock, type Tx } from "@/modules/stock/move";
 import { dayOf, toDate } from "@/modules/stock/rules";
+import { newPriceFollows, type NewPrice } from "@/modules/stock/transfers";
 import { debtsOf, lockSupplier, newBillNo, settle, usableSupplier } from "./debts";
 import { openOrder } from "./order-book";
 import {
@@ -324,17 +325,28 @@ export async function correctBill(user: CurrentUser, id: string, data: z.output<
           data: { cost: l.now, total: roundTo(l.now * l.qty, pharmacy.decimals) },
         });
       // One batch can come from more than one delivery: then its price is the middle of them.
+      const changed = new Map<string, NewPrice>();
       for (const batchId of new Set(lines.map((l) => l.batchId))) {
         const all = await tx.deliveryLine.findMany({ where: { batchId } });
         const pieces = all.reduce((n, l) => n + l.qty * l.unitSize, 0);
         const cost = roundTo(all.reduce((n, l) => n + Number(l.cost) * l.qty, 0) / pieces, 6);
+        const old = await tx.batch.findUniqueOrThrow({ where: { id: batchId }, select: { cost: true } });
         await tx.batch.update({ where: { id: batchId }, data: { cost } });
+        changed.set(batchId, { batchId, more: cost - Number(old.cost) });
       }
-      if (d.supplierId !== data.supplierId)
+      const otherSupplier = d.supplierId !== data.supplierId;
+      if (otherSupplier) {
         await tx.batch.updateMany({
           where: { id: { in: d.lines.map((l) => l.batchId) } },
           data: { supplierId: data.supplierId },
         });
+        for (const { batchId } of d.lines) if (!changed.has(batchId)) changed.set(batchId, { batchId, more: 0 });
+      }
+      await newPriceFollows(
+        tx,
+        [...changed.values()],
+        otherSupplier ? { old: d.supplierId, now: data.supplierId } : undefined,
+      );
       const total =
         d.kind === "OLD"
           ? Number(d.total)

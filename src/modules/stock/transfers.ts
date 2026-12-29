@@ -4,9 +4,11 @@ import { fail } from "@/lib/api";
 import { canSeeBranch, type CurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
+import { roundTo } from "@/lib/money";
 import { many } from "@/lib/plural";
+import { sameText } from "@/lib/same-text";
 import { workBranch } from "./branch";
-import { findOrMakeBatch, lockStock, moveStock, type Move } from "./move";
+import { findOrMakeBatch, lockStock, moveStock, type Move, type Tx } from "./move";
 import { dayOf, MAX_QTY, wholeNumber } from "./rules";
 
 export const NewTransfer = z.object({
@@ -39,6 +41,8 @@ export async function sendTransfer(user: CurrentUser, data: z.output<typeof NewT
         from,
         [...batches.values()].map((b) => b.productId),
       );
+      // Read again: maybe somebody corrected the buying price a moment ago.
+      for (const b of await tx.batch.findMany({ where: { id: { in: ids } } })) batches.set(b.id, b);
       const row = await tx.transfer.create({
         data: {
           fromBranchId: from,
@@ -97,7 +101,7 @@ export const ReceiveInput = z.object({
   came: z.array(z.object({ lineId: z.string(), qty: z.number().int().min(0).max(MAX_QTY) })).default([]),
 });
 
-/** One person closes the transfer. A second click, or a second person, gets a message. */
+/** One person closes the transfer. A second click, or a second person, gets a message. Call lockStock first. */
 async function close(tx: Parameters<typeof lockStock>[0], id: string, status: string, user: CurrentUser, note: string) {
   const done = await tx.transfer.updateMany({
     where: { id, status: "SENT" },
@@ -120,14 +124,15 @@ export async function receiveTransfer(user: CurrentUser, id: string, data: z.out
   if (less && data.note.length < 3) fail(400, "Not everything came. Please write what happened.", "note");
   await db.$transaction(
     async (tx) => {
-      await close(tx, id, "RECEIVED", user, data.note);
       await lockStock(
         tx,
         t.toBranchId,
         t.lines.map((l) => l.productId),
       );
+      await close(tx, id, "RECEIVED", user, data.note);
       const moves: Move[] = [];
-      for (const l of t.lines) {
+      // Read again: maybe somebody corrected the buying price a moment ago (see newPriceFollows).
+      for (const l of await tx.transferLine.findMany({ where: { transferId: id }, orderBy: { id: "asc" } })) {
         const qty = came.get(l.id) ?? l.qty;
         await tx.transferLine.update({ where: { id: l.id }, data: { receivedQty: qty } });
         if (!qty) continue;
@@ -166,12 +171,12 @@ export async function cancelTransfer(user: CurrentUser, id: string, note: string
   if (!canSeeBranch(user, t.fromBranchId)) fail(403, "Only the branch that sent the products can do this.");
   await db.$transaction(
     async (tx) => {
-      await close(tx, id, "CANCELLED", user, note);
       await lockStock(
         tx,
         t.fromBranchId,
         t.lines.map((l) => l.productId),
       );
+      await close(tx, id, "CANCELLED", user, note);
       await moveStock(
         tx,
         { branchId: t.fromBranchId, user, kind: "SEND", refId: id, reason: `Transfer ${t.number} was stopped` },
@@ -188,4 +193,62 @@ export async function cancelTransfer(user: CurrentUser, id: string, note: string
     branchId: t.fromBranchId,
     summary: `Stopped transfer ${t.number}${note ? `: ${note}` : ""}`,
   });
+}
+
+export type NewPrice = {
+  batchId: string;
+  /** How much one smallest unit costs more now. Below 0 = less. */
+  more: number;
+};
+/**
+ * The buying price of a batch was corrected. A part of it can be in another branch already, or on the way there: that
+ * part gets the new price too. Before, a stock worker received new products (price 0), sent them to another branch,
+ * and there the profit was wrong for ever, also after the manager typed the right price.
+ */
+export async function newPriceFollows(
+  tx: Tx,
+  changed: NewPrice[],
+  supplier?: { old: string | null; now: string | null },
+) {
+  const seen = new Set(changed.map((c) => c.batchId)); // products that came back to the first branch: only one time
+  const todo = [...changed];
+  for (let c = todo.shift(); c; c = todo.shift()) {
+    const lines = await tx.transferLine.findMany({
+      where: { batchId: c.batchId, transfer: { status: { not: "CANCELLED" } } },
+      orderBy: [{ transferId: "asc" }, { id: "asc" }],
+    });
+    for (const l of lines) {
+      // Nobody receives it at this moment.
+      const [t] = await tx.$queryRaw<{ status: string; toBranchId: string }[]>`
+        SELECT status, "toBranchId" FROM "Transfer" WHERE id = ${l.transferId} FOR UPDATE`;
+      if (t.status === "SENT")
+        await tx.transferLine.update({ where: { id: l.id }, data: { cost: roundTo(Number(l.cost) + c.more, 6) } });
+      if (t.status !== "RECEIVED" || !l.receivedQty) continue;
+      const there = await tx.batch.findFirst({
+        where: {
+          branchId: t.toBranchId,
+          productId: l.productId,
+          moves: { some: { kind: "ARRIVE", refId: l.transferId, qty: l.receivedQty } },
+          batchNo: sameText(l.batchNo),
+          expiry: l.expiry,
+        },
+      });
+      if (!there || seen.has(there.id)) continue;
+      seen.add(there.id);
+      // The batch there can also have products from other deliveries. Then the price is the middle of them.
+      const [n] = await tx.$queryRaw<{ mine: bigint; all: bigint }[]>`
+        SELECT coalesce(sum(m.qty) FILTER (WHERE m.kind = 'ARRIVE' AND EXISTS (SELECT 1 FROM "TransferLine" x
+            WHERE x."transferId" = m."refId" AND x."batchId" = ${c.batchId} AND x."receivedQty" = m.qty)), 0) AS mine, sum(m.qty) AS all
+        FROM "StockMove" m WHERE m."batchId" = ${there.id} AND m.kind IN ('START', 'RECEIVE', 'ARRIVE')`;
+      const more = (c.more * Number(n.mine)) / Number(n.all);
+      await tx.batch.update({
+        where: { id: there.id },
+        data: {
+          cost: roundTo(Math.max(0, Number(there.cost) + more), 6),
+          ...(supplier && there.supplierId === supplier.old && n.mine === n.all ? { supplierId: supplier.now } : {}),
+        },
+      });
+      todo.push({ batchId: there.id, more });
+    }
+  }
 }
