@@ -182,3 +182,18 @@ export async function shrinkImage(
     return file;
   }
 }
+
+/** Sends one whole file (Excel) as it is. */
+export async function sendFile<T>(path: string, file: File) {
+  const res = await fetch(apiAddress(path), {
+    method: "POST",
+    body: file,
+    headers: { "Content-Type": "application/octet-stream" },
+    credentials: "same-origin",
+  }).catch(() => {
+    throw new ClientError(0, NO_ANSWER);
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ClientError(res.status, data.error ?? "Something went wrong. Please try again.");
+  return data as T;
+}

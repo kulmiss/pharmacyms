@@ -1,0 +1,191 @@
+// Products that go from one branch to another: sent, on the way, received.
+import { z } from "zod";
+import { fail } from "@/lib/api";
+import { canSeeBranch, type CurrentUser } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { db } from "@/lib/db";
+import { many } from "@/lib/plural";
+import { workBranch } from "./branch";
+import { findOrMakeBatch, lockStock, moveStock, type Move } from "./move";
+import { dayOf, MAX_QTY, wholeNumber } from "./rules";
+
+export const NewTransfer = z.object({
+  fromBranchId: z.string().nullish(),
+  toBranchId: z
+    .string({ message: "Please pick the branch that gets the products." })
+    .min(1, "Please pick the branch that gets the products."),
+  note: z.string().trim().max(300, "The note is too long (300 letters max).").default(""),
+  items: z
+    .array(z.object({ batchId: z.string(), qty: wholeNumber("The number") }))
+    .min(1, "Please add at least one product.")
+    .max(500, "500 lines at most."),
+});
+
+export async function sendTransfer(user: CurrentUser, data: z.output<typeof NewTransfer>) {
+  const from = await workBranch(user, data.fromBranchId);
+  if (from === data.toBranchId) fail(400, "Please pick another branch.", "toBranchId");
+  const to = await db.branch.findUnique({ where: { id: data.toBranchId } });
+  if (!to?.active) return fail(400, "This branch does not exist, or it is turned off.", "toBranchId");
+  const ids = data.items.map((i) => i.batchId);
+  if (new Set(ids).size < ids.length) fail(400, "The same batch is in the list two times.");
+  const batches = new Map(
+    (await db.batch.findMany({ where: { id: { in: ids }, branchId: from } })).map((b) => [b.id, b]),
+  );
+  if (batches.size < ids.length) fail(404, "A batch does not exist in this branch. Please open the page again.");
+  const t = await db.$transaction(
+    async (tx) => {
+      await lockStock(
+        tx,
+        from,
+        [...batches.values()].map((b) => b.productId),
+      );
+      const row = await tx.transfer.create({
+        data: {
+          fromBranchId: from,
+          toBranchId: to.id,
+          note: data.note,
+          userId: user.id,
+          userName: user.name,
+          lines: {
+            create: data.items.map((i) => {
+              const b = batches.get(i.batchId)!;
+              return {
+                productId: b.productId,
+                batchId: b.id,
+                batchNo: b.batchNo,
+                expiry: b.expiry,
+                cost: b.cost,
+                qty: i.qty,
+              };
+            }),
+          },
+        },
+      });
+      await moveStock(
+        tx,
+        { branchId: from, user, kind: "SEND", refId: row.id, reason: `To ${to.name}` },
+        data.items.map((i) => {
+          const b = batches.get(i.batchId)!;
+          return { batchId: b.id, productId: b.productId, qty: -i.qty, cost: b.cost };
+        }),
+      );
+      return row;
+    },
+    { timeout: 60_000 },
+  );
+  await logActivity({
+    user,
+    action: "transfer.send",
+    entity: "transfer",
+    entityId: t.id,
+    branchId: from,
+    summary: `Sent ${many(data.items.length, "line")} to ${to.name} (transfer ${t.number})`,
+  });
+  return t;
+}
+
+export async function readTransfer(user: CurrentUser, id: string) {
+  const t = await db.transfer.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+  if (!canSeeBranch(user, t.fromBranchId) && !canSeeBranch(user, t.toBranchId))
+    fail(404, "Not found. It may have been removed. Please open the list again.");
+  return t;
+}
+
+export const ReceiveInput = z.object({
+  note: z.string().trim().max(300, "The note is too long (300 letters max).").default(""),
+  /** Only the lines where another number came. */
+  came: z.array(z.object({ lineId: z.string(), qty: z.number().int().min(0).max(MAX_QTY) })).default([]),
+});
+
+/** One person closes the transfer. A second click, or a second person, gets a message. */
+async function close(tx: Parameters<typeof lockStock>[0], id: string, status: string, user: CurrentUser, note: string) {
+  const done = await tx.transfer.updateMany({
+    where: { id, status: "SENT" },
+    data: { status, doneAt: new Date(), doneName: user.name, doneNote: note },
+  });
+  if (!done.count) fail(409, "This transfer is closed already. Please open it again.");
+}
+
+export async function receiveTransfer(user: CurrentUser, id: string, data: z.output<typeof ReceiveInput>) {
+  const t = await readTransfer(user, id);
+  if (!canSeeBranch(user, t.toBranchId)) fail(403, "Only the branch that gets the products can do this.");
+  const came = new Map(data.came.map((c) => [c.lineId, c.qty]));
+  let less = 0;
+  for (const l of t.lines) {
+    const n = came.get(l.id) ?? l.qty;
+    if (n > l.qty)
+      fail(400, "More came than was sent. Please check the numbers. Put extra products in with a stock count.");
+    less += l.qty - n;
+  }
+  if (less && data.note.length < 3) fail(400, "Not everything came. Please write what happened.", "note");
+  await db.$transaction(
+    async (tx) => {
+      await close(tx, id, "RECEIVED", user, data.note);
+      await lockStock(
+        tx,
+        t.toBranchId,
+        t.lines.map((l) => l.productId),
+      );
+      const moves: Move[] = [];
+      for (const l of t.lines) {
+        const qty = came.get(l.id) ?? l.qty;
+        await tx.transferLine.update({ where: { id: l.id }, data: { receivedQty: qty } });
+        if (!qty) continue;
+        const old = await tx.batch.findUnique({ where: { id: l.batchId }, select: { supplierId: true } });
+        const batch = await findOrMakeBatch(tx, {
+          branchId: t.toBranchId,
+          productId: l.productId,
+          batchNo: l.batchNo,
+          expiry: dayOf(l.expiry),
+          cost: Number(l.cost),
+          supplierId: old?.supplierId,
+        });
+        moves.push({ batchId: batch.id, productId: l.productId, qty, cost: l.cost });
+      }
+      await moveStock(
+        tx,
+        { branchId: t.toBranchId, user, kind: "ARRIVE", refId: id, reason: `Transfer ${t.number}` },
+        moves,
+      );
+    },
+    { timeout: 60_000 },
+  );
+  await logActivity({
+    user,
+    action: less ? "transfer.receive_less" : "transfer.receive",
+    entity: "transfer",
+    entityId: id,
+    branchId: t.toBranchId,
+    summary: `Received transfer ${t.number}${less ? `. Not everything came: ${data.note}` : ""}`,
+  });
+}
+
+/** Not sent after all: the products go back in the stock of the first branch. */
+export async function cancelTransfer(user: CurrentUser, id: string, note: string) {
+  const t = await readTransfer(user, id);
+  if (!canSeeBranch(user, t.fromBranchId)) fail(403, "Only the branch that sent the products can do this.");
+  await db.$transaction(
+    async (tx) => {
+      await close(tx, id, "CANCELLED", user, note);
+      await lockStock(
+        tx,
+        t.fromBranchId,
+        t.lines.map((l) => l.productId),
+      );
+      await moveStock(
+        tx,
+        { branchId: t.fromBranchId, user, kind: "SEND", refId: id, reason: `Transfer ${t.number} was stopped` },
+        t.lines.map((l) => ({ batchId: l.batchId, productId: l.productId, qty: l.qty, cost: l.cost })),
+      );
+    },
+    { timeout: 60_000 },
+  );
+  await logActivity({
+    user,
+    action: "transfer.cancel",
+    entity: "transfer",
+    entityId: id,
+    branchId: t.fromBranchId,
+    summary: `Stopped transfer ${t.number}${note ? `: ${note}` : ""}`,
+  });
+}

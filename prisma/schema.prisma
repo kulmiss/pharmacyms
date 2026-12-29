@@ -527,6 +527,7 @@ model Delivery {
   dueDate    DateTime?         @db.Date // last day to pay
   total      Decimal           @db.Decimal(16, 3)
   paid       Decimal           @default(0) @db.Decimal(16, 3) // all payments and returns for this bill
+  priced     Boolean           @default(true) // false = the worker could not see buying prices: someone must check them
   note       String            @default("")
   at         DateTime          @default(now())
   userId     String?

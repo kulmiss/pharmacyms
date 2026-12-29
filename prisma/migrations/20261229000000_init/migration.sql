@@ -493,6 +493,7 @@ CREATE TABLE "Delivery" (
     "dueDate" DATE,
     "total" DECIMAL(16,3) NOT NULL,
     "paid" DECIMAL(16,3) NOT NULL DEFAULT 0,
+    "priced" BOOLEAN NOT NULL DEFAULT true,
     "note" TEXT NOT NULL DEFAULT '',
     "at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "userId" TEXT,

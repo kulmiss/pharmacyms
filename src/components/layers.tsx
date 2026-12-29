@@ -129,8 +129,9 @@ export const anythingTyped = () => [...forms].some((typed) => typed());
 /**
  * Remembers how each box in a window or form looked at first, so we know if the person typed or picked something.
  * off = the form is saved, so there is nothing to lose.
+ * has = the page itself knows that there is something to lose, like a list with scanned products.
  */
-export function useTyped(onFirst?: () => void, off = false) {
+export function useTyped(onFirst?: () => void, off = false, has = false) {
   const first = useRef(new Map<Box, string | boolean>());
   // Things that are not a box: on/off buttons (how they were at first), and buttons marked "data-change".
   const switches = useRef(new Map<Element, string | null>());
@@ -141,8 +142,10 @@ export function useTyped(onFirst?: () => void, off = false) {
     return ok && e.currentTarget.contains(t) && !t.closest("[data-search],[data-now]") ? t : null;
   };
   const isOff = useRef(off);
+  const hasNow = useRef(has);
   useEffect(() => {
     isOff.current = off;
+    hasNow.current = has;
   });
   useEffect(() => {
     const mine = () => !isOff.current && typed();
@@ -151,6 +154,7 @@ export function useTyped(onFirst?: () => void, off = false) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const ticks = (t: Box): t is HTMLInputElement => t.type === "checkbox" || t.type === "radio";
   const typed = () =>
+    hasNow.current ||
     [...first.current].some(([el, was]) => el.isConnected && (ticks(el) ? el.checked : el.value) !== was) ||
     [...switches.current].some(
       ([el, was]) => was === null || (el.isConnected && el.getAttribute("aria-checked") !== was),

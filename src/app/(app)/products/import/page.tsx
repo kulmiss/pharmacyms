@@ -7,25 +7,12 @@ import { useCanOpen } from "@/components/can-open";
 import { DataTable } from "@/components/data-table";
 import { Alert, Button, Checkbox, Empty, LinkButton, PageHeader, Spinner, Stat, useToast } from "@/components/ui";
 import type { checkImport, saveImport } from "@/modules/products/import";
-import { ClientError, errorText } from "@/lib/client";
+import { errorText, sendFile } from "@/lib/client";
 import { many } from "@/lib/plural";
 import { unitCount } from "@/lib/units";
 
 type Check = Awaited<ReturnType<typeof checkImport>>;
 type Saved = Awaited<ReturnType<typeof saveImport>>;
-
-async function send<T>(file: File, query = "") {
-  const res = await fetch(`/api/v1/products/import${query}`, {
-    method: "POST",
-    body: file,
-    headers: { "Content-Type": "application/octet-stream" },
-  }).catch(() => {
-    throw new ClientError(0, "No connection. Check your internet, then try again.");
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ClientError(res.status, data.error ?? "Something went wrong. Please try again.");
-  return data as T;
-}
 
 export default function ImportPage() {
   const { can, cash } = useApp();
@@ -49,7 +36,7 @@ export default function ImportPage() {
     setSkipBad(false);
     setBusy("check");
     try {
-      setCheck((await send<{ check: Check }>(f)).check);
+      setCheck((await sendFile<{ check: Check }>("/products/import", f)).check);
     } catch (e) {
       toast.error(errorText(e));
       setFile(null);
@@ -61,7 +48,7 @@ export default function ImportPage() {
     setBusy("save");
     try {
       const q = `?save=1${change ? "&change=1" : ""}${skipBad ? "&skipBad=1" : ""}`;
-      setSaved((await send<{ saved: Saved }>(file!, q)).saved);
+      setSaved((await sendFile<{ saved: Saved }>(`/products/import${q}`, file!)).saved);
       setCheck(null);
     } catch (e) {
       toast.error(errorText(e));

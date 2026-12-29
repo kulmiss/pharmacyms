@@ -13,6 +13,7 @@ import { fullName, KINDS, type Kind } from "@/modules/products/rules";
 import { ProductPhoto } from "@/modules/products/ui/photo-box";
 import { PriceHistory } from "@/modules/products/ui/price-history";
 import { ProductForm } from "@/modules/products/ui/product-form";
+import { ProductStock } from "@/modules/stock/ui/product-stock";
 import type { GET as ProductGet } from "@/app/api/v1/products/[id]/route";
 
 export default function ProductPage() {
@@ -132,6 +133,7 @@ export default function ProductPage() {
           </ul>
         </section>
       </div>
+      {can("stock.view") && <ProductStock product={p} />}
       <section>
         <h2 className="mb-2 font-semibold">Price history</h2>
         <PriceHistory key={String(p.updatedAt)} productId={p.id} />

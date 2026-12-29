@@ -1,0 +1,80 @@
+"use client";
+import Link from "next/link";
+import useSWR from "swr";
+import { ShoppingBasket } from "lucide-react";
+import { useWorkBranch } from "@/components/branch-pick";
+import { DataTable } from "@/components/data-table";
+import { Empty, PageHeader } from "@/components/ui";
+import type { ApiData } from "@/lib/api-types";
+import { fetcher } from "@/lib/client";
+import { formatStock, unitCount } from "@/lib/units";
+import { fullName } from "@/modules/products/rules";
+import type { GET as BuyGet } from "@/app/api/v1/stock/buy/route";
+
+export default function BuyPage() {
+  const { branchId, box } = useWorkBranch();
+  const { data } = useSWR<ApiData<typeof BuyGet>>(branchId ? `/stock/buy?branchId=${branchId}` : null, fetcher);
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="What to buy"
+        sub="Products that are low, or that will be gone in 7 days. The number is enough for about 30 days."
+      />
+      {box && <div className="max-w-xs">{box}</div>}
+      <DataTable
+        id="buy"
+        rows={data?.products}
+        search={{ placeholder: "Search by name" }}
+        empty={<Empty icon={<ShoppingBasket />} title="Nothing to buy now" text="There is enough of every product." />}
+        columns={[
+          {
+            key: "name",
+            label: "Product",
+            mobile: "title",
+            wide: true,
+            canHide: false,
+            sort: (p) => p.name,
+            text: (p) => `${p.name} ${p.strength} ${p.generic}`,
+            render: (p) => (
+              <Link href={`/products/${p.id}`} className="font-medium hover:underline">
+                {fullName(p)}
+              </Link>
+            ),
+          },
+          {
+            key: "stock",
+            label: "In stock",
+            wide: true,
+            sort: (p) => p.stock,
+            render: (p) => formatStock(p.stock, p.units),
+          },
+          {
+            key: "low",
+            label: "Lowest stock",
+            hidden: true,
+            render: (p) => (p.low ? formatStock(p.low, p.units) : "–"),
+          },
+          {
+            key: "sold",
+            label: "Sold in a day",
+            sort: (p) => p.soldPerDay,
+            render: (p) =>
+              p.soldPerDay ? `about ${unitCount(Math.max(1, Math.round(p.soldPerDay)), p.units.at(-1)!.name)}` : "–",
+          },
+          { key: "coming", label: "On the way", render: (p) => (p.coming ? formatStock(p.coming, p.units) : "–") },
+          {
+            key: "buy",
+            label: "Buy",
+            wide: true,
+            sort: (p) => p.buy,
+            render: (p) => (
+              <b className="font-semibold text-brand">
+                {unitCount(Math.ceil(p.buy / p.units[0].size), p.units[0].name)}
+              </b>
+            ),
+          },
+        ]}
+      />
+    </div>
+  );
+}

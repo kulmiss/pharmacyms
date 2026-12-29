@@ -23,12 +23,14 @@ export function leaveNow() {
 /**
  * Put {...watch} on the box around the form, and {dialog} inside it.
  * text = what is not saved. off = the form is saved, so there is nothing to lose.
+ * has = there is something to lose that nobody typed in a box, like scanned products.
  * saved() = call it after a save, when the form stays on the page.
  * check(go) = for a change on the same page (another tab, another day): asks first if something is typed.
  */
 export function useLeaveGuard(
   text: string,
   off = false,
+  has = false,
 ): {
   watch: ReturnType<typeof useTyped>["watch"];
   dialog: React.ReactNode;
@@ -39,12 +41,15 @@ export function useLeaveGuard(
   const router = useRouter();
   const [touched, setTouched] = useState(false);
   const [go, setGo] = useState<null | (() => void)>(null);
-  const { watch, typed, forget } = useTyped(() => setTouched(true), off);
+  const { watch, typed, forget } = useTyped(() => setTouched(true), off, has);
   const typedNow = useRef(typed);
   useEffect(() => {
     typedNow.current = () => !off && typed();
   });
 
+  useEffect(() => {
+    if (has) setTouched(true);
+  }, [has]);
   useEffect(() => {
     if (!touched) return;
     const id = `${Date.now()}`;

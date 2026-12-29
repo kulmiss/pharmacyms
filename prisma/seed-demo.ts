@@ -4,6 +4,9 @@ import { PrismaClient } from "@prisma/client";
 import { hash } from "@node-rs/bcrypt";
 import { searchTextOf } from "../src/modules/products/rules";
 import { DEMO_PRODUCTS } from "./demo-products";
+import { saveDelivery } from "../src/modules/stock/deliveries";
+import { toCurrentUser } from "../src/lib/auth";
+import { dayKey, moveDay } from "../src/lib/dates";
 import { baseSeed } from "./seed";
 
 const db = new PrismaClient();
@@ -90,6 +93,7 @@ async function main() {
     });
   }
   await addProducts();
+  await addStock();
   console.log(`Demo data is ready. Every account has the password "${PASSWORD}".`);
 }
 
@@ -123,6 +127,51 @@ async function addProducts() {
             .map(([unitName, , newPrice]) => ({ unitName, newPrice, userName: "Demo data" })),
         },
       },
+    });
+  }
+}
+
+/** The first stock of both branches: different expiry dates, some expired, some low. */
+async function addStock() {
+  if (await db.batch.count()) return;
+  const owner = await db.user.findUniqueOrThrow({
+    where: { phone: "+254700000001" },
+    include: { roles: true, branch: true },
+  });
+  const user = toCurrentUser(owner, SETTINGS.pharmacy.timeZone);
+  const products = await db.product.findMany({
+    include: { units: { orderBy: { size: "desc" } } },
+    orderBy: { name: "asc" },
+  });
+  const today = dayKey(new Date(), user.timeZone);
+  const DAYS = [400, 240, 75, 500, 45, 300, 20, 700, -12, 360];
+  for (const [b, branch] of (await db.branch.findMany({ orderBy: { name: "desc" } })).entries()) {
+    const lines = products.flatMap((p, i) => {
+      if ((i + b) % 9 === 8) return []; // not in this branch
+      const big = p.units[0];
+      const price = Number(big.price) || Number(p.units[1]?.price ?? 1) * 10;
+      const line = (qty: number, unitSize: number, days: number, no: number) => ({
+        productId: p.id,
+        unitSize,
+        qty,
+        cost: Math.round(((price * 0.6) / big.size) * unitSize * 1000) / 1000,
+        batchNo: `B${String(1000 + i * 10 + b * 5 + no)}`,
+        expiry: ["COSMETIC", "MEDICINE", "BABY"].includes(p.kind) ? moveDay(today, days) : null,
+        noExpiry: false,
+      });
+      // The example of the plan: 345 pills = 3 boxes, 4 strips, 5 pills.
+      if (p.name === "Painex" && !b) return [line(3, 100, 400, 1), line(45, 1, 75, 2)];
+      return [line((i % 4) + 1, big.size, DAYS[(i + b) % 10], 1), ...(i % 3 ? [] : [line(2, big.size, 550, 2)])];
+    });
+    await saveDelivery(user, {
+      branchId: branch.id,
+      kind: "START",
+      supplierId: null,
+      orderId: null,
+      billNo: "",
+      dueDate: null,
+      note: "Demo data",
+      lines,
     });
   }
 }

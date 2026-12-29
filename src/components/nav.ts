@@ -1,18 +1,26 @@
 import {
+  ArrowLeftRight,
   Bell,
   BookOpen,
+  Boxes,
   Building2,
+  CalendarClock,
+  ClipboardList,
   DatabaseBackup,
+  History,
   Home,
   KeyRound,
+  PackagePlus,
   PanelsTopLeft,
   Pill,
   Radio,
   ScrollText,
   Settings,
   ShieldAlert,
+  ShoppingBasket,
   Tags,
   ToggleRight,
+  Truck,
   UserCog,
 } from "lucide-react";
 import { ONLY_SUPER_ADMIN } from "@/lib/permissions";
@@ -40,6 +48,25 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/products", label: "Products", icon: Pill, perm: "products.view" },
       { href: "/products/prices", label: "Price changes", icon: Tags, perm: "products.view" },
+    ],
+  },
+  {
+    label: "Stock",
+    items: [
+      { href: "/stock", label: "Stock", icon: Boxes, perm: "stock.view" },
+      { href: "/stock/expiry", label: "Expiry dates", icon: CalendarClock, perm: "stock.view" },
+      { href: "/stock/receive", label: "Receive products", icon: PackagePlus, perm: "stock.receive" },
+      { href: "/stock/deliveries", label: "Deliveries", icon: Truck, perm: ["stock.receive", "buying.view"] },
+      { href: "/stock/counts", label: "Stock count", icon: ClipboardList, perm: "stock.count" },
+      {
+        href: "/stock/transfers",
+        label: "Between branches",
+        icon: ArrowLeftRight,
+        perm: "stock.transfer",
+        feature: "transfers",
+      },
+      { href: "/stock/buy", label: "What to buy", icon: ShoppingBasket, perm: ["buying.view", "stock.receive"] },
+      { href: "/stock/moves", label: "Stock history", icon: History, perm: "stock.view" },
     ],
   },
   {
