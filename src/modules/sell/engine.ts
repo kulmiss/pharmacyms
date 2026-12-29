@@ -286,7 +286,12 @@ async function news(all: boolean) {
       `/sell/catalog${since ? `?since=${encodeURIComponent(since)}` : ""}`,
       { headers: headers(), stay: true },
     );
-    await saveProducts(c.all, c.products, c.gone);
+    try {
+      await saveProducts(c.all, c.products, c.gone);
+    } catch (e) {
+      showProducts(c.products, c.gone, c.all); // a full disk: the new prices count here all the same
+      throw e;
+    }
     await save(["kv"], async (s) => {
       s("kv").put(c.next, "since");
       s("kv").put(lastSync, "lastSync");
@@ -485,7 +490,8 @@ async function submit(
     return (await wait(s("queue").add({ event: behind ? asOffline(event) : event }))) as number;
   });
   const keep = async (): Promise<Sent> => {
-    await save(["queue"], async (s) => void s("queue").put({ seq, event: asOffline(event) }));
+    // It is on the disk already, and flush() says "offline" too. So a full disk here is not a reason to open the sale again.
+    await save(["queue"], async (s) => void s("queue").put({ seq, event: asOffline(event) })).catch(() => {});
     setWaiting(await allWaiting());
     return { saved: false };
   };
@@ -515,10 +521,14 @@ async function submit(
 }
 async function done(seq: number, answer: Answer) {
   const products = answer.type === "sale" ? answer.products : [];
+  // The server saved it. A full disk of this computer must not look like a "no": then the sale would open again.
+  // Whatever stays in the list is sent again later, and the server knows it by its id.
   await save(["queue", "products"], async (s) => {
     s("queue").delete(seq);
     for (const p of products) s("products").put(p);
-  });
+  })
+    .catch(() => save(["queue"], async (s) => void s("queue").delete(seq)))
+    .catch(() => {});
   setWaiting(state.waiting.filter((w) => w.seq !== seq));
   showProducts(products);
   set({ online: true });

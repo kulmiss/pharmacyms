@@ -41,13 +41,19 @@ export const wait = <T>(r: IDBRequest<T>) =>
     r.onerror = () => no(r.error);
   });
 
+/** The words of the browser do not help a worker. */
+const plain = (e: unknown) =>
+  e instanceof DOMException && e.name === "QuotaExceededError"
+    ? new Error("This computer is full, so nothing can be saved here. Please delete old files on it, then try again.")
+    : e;
+
 /** All or nothing. It is ready only when the computer really wrote it to the disk. */
 export async function save<T>(stores: Store[], work: (s: (name: Store) => IDBObjectStore) => Promise<T>): Promise<T> {
   const db = await database();
   const tx = db.transaction(stores, "readwrite", { durability: "strict" });
   const done = new Promise<void>((ok, no) => {
     tx.oncomplete = () => ok();
-    tx.onerror = tx.onabort = () => no(tx.error ?? new Error("This computer could not save."));
+    tx.onerror = tx.onabort = () => no(plain(tx.error) ?? new Error("This computer could not save."));
   });
   done.catch(() => {}); // the error comes out below
   let out: T;
@@ -57,7 +63,7 @@ export async function save<T>(stores: Store[], work: (s: (name: Store) => IDBObj
     try {
       tx.abort();
     } catch {}
-    throw e;
+    throw plain(e);
   }
   await done;
   return out;

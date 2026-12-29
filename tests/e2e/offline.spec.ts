@@ -415,3 +415,58 @@ test("half an answer, or the login page of a Wi-Fi: the computer keeps selling, 
   }
   expect(await stockOf(p.id)).toBe(980);
 });
+
+test("the disk of the computer is full: a sale is never sold two times, and never lost without a word", async ({
+  browser,
+}) => {
+  test.slow();
+  const p = await newProduct();
+  const page = await loginAs(browser, PHONES.cashier, { serviceWorkers: "block" });
+  await counter(page, false);
+  /** From now on these parts of the memory of this computer say "full". */
+  const full = (names: string[], how: ("put" | "add")[] = ["put"]) =>
+    page.evaluate(
+      ([names, how]) => {
+        for (const k of how as ("put" | "add")[]) {
+          const old = IDBObjectStore.prototype[k];
+          IDBObjectStore.prototype[k] = function (value: unknown, key?: IDBValidKey) {
+            if (names.includes(this.name)) throw new DOMException("Full.", "QuotaExceededError");
+            return key === undefined ? old.call(this, value) : old.call(this, value, key);
+          };
+        }
+      },
+      [names, how] as [string[], string[]],
+    );
+  const again = async () => {
+    await page.reload();
+    await expect(page.getByTestId("find")).toBeVisible();
+    await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 30_000 });
+  };
+
+  // 1. The server saved the sale, and then this computer cannot write the new stock.
+  await full(["products"]);
+  await sellOne(page, p.name);
+  expect(await stockOf(p.id)).toBe(990);
+  await again();
+  expect(await stockOf(p.id)).toBe(990);
+
+  // 2. No answer, and this computer cannot write "later".
+  await page.route("**/api/v1/sell/**", (r) => r.abort());
+  await full(["queue"]);
+  await sellOne(page, p.name);
+  await expect(page.getByText(/1 waits on this computer/)).toBeVisible();
+  await page.unrouteAll();
+  await again();
+  expect(await stockOf(p.id)).toBe(980);
+
+  // 3. Nothing can be written: it says so, and the sale stays open.
+  await full(["kv", "queue", "receipts"], ["put", "add"]);
+  await page.getByTestId("find").fill(p.name);
+  await page.getByTestId("find").press("Enter");
+  await page.getByTestId("pay").click();
+  await page.getByTestId("finish").click();
+  await expect(page.getByText(/This computer is full/)).toBeVisible();
+  expect(await stockOf(p.id)).toBe(980);
+  await again();
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+});
