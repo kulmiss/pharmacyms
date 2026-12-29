@@ -5,6 +5,7 @@ import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { api, errorStatus, errorText } from "@/lib/client";
 import { safeNext } from "@/lib/safe-next";
 import { usePageReady } from "@/lib/use-page-ready";
+import { loginDone } from "@/components/login-again";
 import { Alert, Button, Field } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import type { POST as Auth2faSetupPost } from "@/app/api/v1/auth/2fa/setup/route";
@@ -50,7 +51,10 @@ export default function LoginForm({
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [fewLeft, setFewLeft] = useState<number | null>(null);
 
-  const goIn = () => (location.href = safeNext(next));
+  const goIn = () => {
+    loginDone();
+    location.href = safeNext(next);
+  };
   const backToPassword = (msg: string) => {
     setStep("password");
     setCode("");

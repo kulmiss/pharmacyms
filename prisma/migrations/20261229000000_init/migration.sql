@@ -53,6 +53,7 @@ CREATE TABLE "User" (
     "emailOff" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "pinHash" TEXT,
+    "pinCheck" TEXT,
 
     CONSTRAINT "User_pkey" PRIMARY KEY ("id")
 );

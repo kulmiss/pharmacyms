@@ -15,7 +15,15 @@ export type CartLine = {
   /** The worker saw the red warning and goes on. */
   expiredOk?: boolean;
 };
-export type Approval = { id: string; name: string; token: string; subtotal: number; discount: number };
+export type Approval = {
+  id: string;
+  name: string;
+  token: string;
+  /** No internet: the locked PIN, in place of the token. */
+  sealed?: string;
+  subtotal: number;
+  discount: number;
+};
 export type Cart = {
   /** Made here: the same sale sent two times is saved one time. */
   id: string;

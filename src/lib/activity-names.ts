@@ -60,6 +60,7 @@ const ACTION: Record<string, string> = {
   "sale.problem": "Sale with a problem",
   "sale.seen": "Problem of a sale looked at",
   "pin.set": "New PIN",
+  "sales.file": "Sales file added",
   "pin.wrong": "Wrong PIN",
   "report.download": "Report downloaded",
   "role.create": "Role added",

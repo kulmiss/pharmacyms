@@ -1,10 +1,10 @@
 "use client";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/app-context";
 import { dayKey } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { viewCart, type Rules } from "./cart";
-import { loadCounter, nowHere, sync, useSell, type Start } from "./engine";
+import { loadAgain, loadCounter, nowHere, sync, useSell, type Start } from "./engine";
 import type { ReceiptLook } from "./receipt";
 
 /** Loads the counter, and asks the server for news again and again. Faster when a sale waits here. */
@@ -29,6 +29,37 @@ export function useCounterNews() {
       document.removeEventListener("visibilitychange", go);
     };
   }, [waits]);
+}
+
+/**
+ * Only one window of this computer sells at a time. Two windows would show the same open sale, and without internet
+ * one does not know what the other one did. "here" takes it from the other window.
+ */
+export function useOnlyWindow() {
+  const [mine, setMine] = useState(true);
+  const take = useCallback((steal: boolean) => {
+    if (!navigator.locks) return () => {};
+    let free = () => {};
+    let left = false;
+    navigator.locks
+      .request("pharmacyms-counter", steal ? { steal: true } : { signal: AbortSignal.timeout(1500) }, () => {
+        if (left) return;
+        setMine(true);
+        return new Promise<void>((ok) => (free = ok));
+      })
+      .catch(() => !left && setMine(false)); // another window has it, or took it
+    return () => {
+      left = true;
+      free();
+    };
+  }, []);
+  const [turn, setTurn] = useState(0);
+  useEffect(() => take(turn > 0), [take, turn]);
+  const here = async () => {
+    await loadAgain();
+    setTurn((n) => n + 1);
+  };
+  return { mine, here };
 }
 
 export const lookOf = (s: Start["settings"], logo = s.logoUrl): ReceiptLook => ({

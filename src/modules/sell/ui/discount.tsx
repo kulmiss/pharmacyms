@@ -2,11 +2,13 @@
 import { useState } from "react";
 import { Alert, Button, Field, Input, Modal, Select, clsx } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
-import { api, errorText } from "@/lib/client";
+import { api, ClientError, errorText } from "@/lib/client";
 import { formatMoney } from "@/lib/money";
 import type { POST as ApprovePost } from "@/app/api/v1/sell/approve/route";
 import type { Cart, CartView } from "../cart";
-import { sellState, setCart, type Start } from "../engine";
+import { sellState, setCart, useSell, type Start } from "../engine";
+import { discountOf } from "@/modules/sales/rules";
+import { canSeal, seal } from "../seal";
 import { onEnter } from "./pay";
 
 /** A discount in percent or in money. Over the limit of the worker, a manager types the PIN here. */
@@ -30,6 +32,7 @@ export function DiscountWindow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const off = cart.off;
+  const { online } = useSell();
   const set = (patch: Partial<Cart["off"]>) => {
     setError(null);
     setCart((c) => ({ ...c, off: { ...c.off, ...patch } }));
@@ -37,7 +40,9 @@ export function DiscountWindow({
   const show = (n: number) => formatMoney(n, settings.money);
   // Only managers who may give so much.
   const percent = money.subtotal ? (money.discount / money.subtotal) * 100 : 0;
-  const bosses = approvers.filter((a) => a.maxDiscount >= percent - 0.01 && a.id !== worker.id);
+  const bosses = approvers.filter(
+    (a) => a.maxDiscount >= percent - 0.01 && (a.id !== worker.id || !worker.maxDiscount),
+  );
   const boss = who || (bosses.length === 1 ? bosses[0].id : "");
   const ok = async () => {
     if (badDiscount)
@@ -51,9 +56,18 @@ export function DiscountWindow({
     setError(null);
     try {
       const { register } = sellState();
+      const name = bosses.find((b) => b.id === boss)!.name;
       const { approval } = await api<ApiData<typeof ApprovePost>>("/sell/approve", {
         body: { saleId: cart.id, approverId: boss, pin, subtotal: money.subtotal, discount: money.discount },
         headers: { "x-register": register!.id, "x-register-secret": register!.secret },
+        stay: true,
+      }).catch(async (e) => {
+        // No internet: the PIN goes with the sale, locked. The server checks it later.
+        const away = e instanceof ClientError && (e.status === 0 || e.status >= 500);
+        if (!away || !settings.offline || !canSeal()) throw e;
+        if (!/^\d{4,8}$/.test(pin)) throw new Error("The PIN must have 4 to 8 numbers.");
+        const what = discountOf(cart.id, money.subtotal, money.discount);
+        return { approval: { id: boss, name, token: "", sealed: await seal({ pin, what }, settings.lock) } };
       });
       setCart((c) => ({ ...c, approval: { ...approval, subtotal: money.subtotal, discount: money.discount } }));
       onOk();
@@ -126,6 +140,11 @@ export function DiscountWindow({
                 ? `You can give ${worker.maxDiscount}% at most. For more, a manager must say yes.`
                 : "A manager must say yes to a discount."}
             </p>
+            {!online && bosses.length > 0 && (
+              <p className="text-sm">
+                No internet: the system checks the PIN later. If it is wrong, the managers see this sale and your name.
+              </p>
+            )}
             {bosses.length ? (
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Manager">

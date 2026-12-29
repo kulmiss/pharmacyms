@@ -64,9 +64,9 @@ export const SELL_TOPICS: HelpTopic[] = [
   {
     id: "my-pin",
     part: "role",
-    perm: ["approvals.give"],
+    perm: ["approvals.give", "sales.sell"],
     title: "Your PIN for the counter",
-    sub: "Say yes to a big discount without logging in.",
+    sub: "Open Sell without internet. Managers also say yes to big discounts.",
     blocks: [
       {
         steps: [
@@ -88,6 +88,36 @@ export const SELL_TOPICS: HelpTopic[] = [
     blocks: [
       { p: 'Press "Hold". The next customer can pay. Later, press "On hold" and open the sale again.' },
       { p: "Held sales stay on this computer. The products stay in stock until the sale is paid." },
+    ],
+  },
+  {
+    id: "sell-offline",
+    part: "role",
+    perm: ["sales.sell"],
+    title: "Sell without internet",
+    sub: "What works, and what you must do.",
+    page: { href: "/sell", label: "Open Sell" },
+    blocks: [
+      { p: "The internet stops? Just go on. Searching, selling, printing and your shift work." },
+      { p: "You see how many sales wait on this computer. They are sent by themselves when the internet is back." },
+      {
+        steps: [
+          'Set your PIN one time: press your name on top, then "My PIN".',
+          "Did you close the browser, or restart the computer? Open the same address as always.",
+          "Pick your name and type your PIN. Now you can sell.",
+        ],
+      },
+      {
+        words: [
+          ["Not without internet", "Buying, stock, reports, settings, and the first login on a computer."],
+          ["Too many days", "After some days without internet, selling stops. The owner sets the number in Settings."],
+          [
+            "Save them in a file",
+            'The internet stays away, or the computer has a problem? Save the waiting sales on a USB stick. A manager adds the file on another computer: Sales, "Add a sales file". The file is locked: only your system can read it.',
+          ],
+        ],
+      },
+      { tip: "Never empty the browser data, and do not use a private window. The waiting sales are there." },
     ],
   },
   {

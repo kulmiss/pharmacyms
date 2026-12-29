@@ -34,3 +34,17 @@ export async function noSideScroll(page: Page) {
 
 /** The text that a person can see. A list is in the page two times: as a table (computer) and as cards (phone). */
 export const see = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true }).first();
+
+/**
+ * The print window of the browser covers the page until a person closes it. No person here: in Firefox the test waited
+ * for ever. So we only count how often something was printed.
+ */
+export const countPrints = (page: Page) =>
+  page.context().addInitScript(() => {
+    window.print = () => {
+      const top = window.top as unknown as { prints?: number };
+      top.prints = (top.prints ?? 0) + 1;
+    };
+  });
+export const expectPrinted = (page: Page, times = 1) =>
+  expect.poll(() => page.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0)).toBe(times);

@@ -26,7 +26,8 @@ export async function sellEvent(reg: Register, user: CurrentUser, e: SellEvent) 
       products: await counterProducts(reg.branchId, productIds),
     };
   }
-  if (!can(worker, "shifts.do")) fail(403, "You are not allowed to open and close shifts.");
+  // A shift from before that arrives late is always kept: only for live ones we are strict.
+  if (!can(worker, "shifts.do") && worker.id === user.id) fail(403, "You are not allowed to open and close shifts.");
   const shift = e.type === "open" ? await openShift(reg, worker, e.data) : await closeShift(reg, worker, e.data);
   const cash = await expectedCash(db, shift.id);
   return {
@@ -50,5 +51,7 @@ async function workerOf(reg: Register, user: CurrentUser, e: SellEvent) {
     include: { roles: { orderBy: { name: "asc" } }, branch: true },
   });
   if (!u) return fail(400, "This worker does not exist.");
-  return toCurrentUser(u, (await getSettings()).pharmacy.timeZone);
+  const worker = toCurrentUser(u, (await getSettings()).pharmacy.timeZone);
+  // Turned off in the meantime: the sale is kept, and a manager sees that this person may not sell.
+  return u.active ? worker : { ...worker, permissions: [], isSuperAdmin: false };
 }

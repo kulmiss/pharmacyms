@@ -8,8 +8,9 @@ import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { inLimit } from "@/lib/sale";
 import { getSettings } from "@/lib/settings";
+import { openBox } from "./box";
 import { signKey } from "./registers";
-import type { ApproveInput } from "./rules";
+import { discountOf, startOf, type ApproveInput } from "./rules";
 
 const withRoles = { roles: { orderBy: { name: "asc" } }, branch: true } as const;
 
@@ -28,12 +29,44 @@ export async function approversOf(branchId: string) {
 
 const sign = (approverId: string, what: string) =>
   createHmac("sha256", signKey()).update(`approve|${approverId}|${what}`).digest("base64url");
-/** The yes is only for this sale, with this sum and this discount. */
-const discountOf = (saleId: string, subtotal: number, discount: number) => `${saleId}|${subtotal}|${discount}`;
 
 export function isApproval(a: { id: string; token: string }, saleId: string, subtotal: number, discount: number) {
   const [x, y] = [Buffer.from(a.token), Buffer.from(sign(a.id, discountOf(saleId, subtotal, discount)))];
   return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** The locked PIN of a sale that was made without internet. */
+export async function isSealedYes(
+  reg: Register,
+  worker: CurrentUser,
+  a: { id: string; sealed?: string },
+  saleId: string,
+  subtotal: number,
+  discount: number,
+) {
+  const d = a.sealed ? openBox<{ pin: string; what: string }>(a.sealed) : null;
+  if (d?.what !== discountOf(saleId, subtotal, discount)) return false;
+  return approveDiscount(reg, worker, { saleId, approverId: a.id, pin: String(d.pin), subtotal, discount }).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** The selling page was opened without internet: did this worker type the right PIN? */
+export async function isSealedStart(worker: CurrentUser, sealed: string, saleId: string) {
+  const d = openBox<{ pin: string; what: string }>(sealed);
+  if (d?.what !== startOf(saleId)) return false;
+  const u = await db.user.findUnique({
+    where: { id: worker.id },
+    select: { id: true, name: true, pinHash: true },
+  });
+  return (
+    !!u &&
+    checkPin(worker, u, String(d.pin)).then(
+      () => true,
+      () => false,
+    )
+  );
 }
 
 // A PIN is short, so guessing must be slow: after 5 wrong tries the PIN of this manager rests. Each time two times

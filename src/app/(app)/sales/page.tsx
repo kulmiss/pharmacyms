@@ -5,6 +5,7 @@ import { useCanOpen } from "@/components/can-open";
 import { DateBox } from "@/components/date-box";
 import { Field, LinkButton, PageHeader, Select } from "@/components/ui";
 import { useAddress } from "@/lib/address";
+import { AddSalesFile } from "@/modules/sales/ui/add-file";
 import { SalesTable } from "@/modules/sales/ui/sales-table";
 
 const ONLY = {
@@ -30,7 +31,12 @@ export default function SalesPage() {
       <PageHeader
         title="Sales"
         sub={can("sales.view") ? "All sales of the pharmacy." : "Your own sales."}
-        actions={can("sales.sell") && canOpen("/sell") && <LinkButton href="/sell">Sell</LinkButton>}
+        actions={
+          <>
+            {can("approvals.give") && <AddSalesFile />}
+            {can("sales.sell") && canOpen("/sell") && <LinkButton href="/sell">Sell</LinkButton>}
+          </>
+        }
       />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:max-w-4xl">
         <Field label="From">

@@ -129,20 +129,25 @@ export async function checkImport(user: CurrentUser, file: Buffer) {
   };
 }
 
+type SaveOpts = { change: boolean; skipBad: boolean };
 /** Saves the good lines, all together or nothing. change = also change products that are in the list already. */
-export async function saveImport(user: CurrentUser, file: Buffer, opts: { change: boolean; skipBad: boolean }) {
-  const p = await plan(user, file);
-  if (p.problems.length && !opts.skipBad) fail(400, "This file has mistakes. Please check it again.");
-  const change = opts.change ? p.change : [];
-  if (!p.fresh.length && !change.length) fail(400, "There is nothing to save in this file.");
+export async function saveImport(user: CurrentUser, file: Buffer, opts: SaveOpts) {
+  const good = async () => {
+    const p = await plan(user, file);
+    if (p.problems.length && !opts.skipBad) fail(400, "This file has mistakes. Please check it again.");
+    const change = opts.change ? p.change : [];
+    if (!p.fresh.length && !change.length) fail(400, "There is nothing to save in this file.");
+    return { ...p, change };
+  };
+  let p = await good();
   await db.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('product-save'))`;
       // Someone saved a product while this file was checked: check again, so nothing is there two times.
       const now = await tx.product.aggregate({ _count: true, _max: { updatedAt: true } });
       const then = p.seen;
-      if (now._count !== then.count || (now._max.updatedAt?.getTime() ?? 0) !== then.newest)
-        fail(409, "Someone changed the products at the same moment. Nothing was saved. Please press Save again.");
+      // While we hold this lock nobody else saves a product, so the second check is always right.
+      if (now._count !== then.count || (now._max.updatedAt?.getTime() ?? 0) !== then.newest) p = await good();
       for (let i = 0; i < p.fresh.length; i += 1000) {
         const rows = p.fresh.slice(i, i + 1000).map((r) => ({ id: randomUUID(), ...r.product }));
         await tx.product.createMany({
@@ -166,11 +171,11 @@ export async function saveImport(user: CurrentUser, file: Buffer, opts: { change
         });
         await breathe();
       }
-      for (const c of change) await writeProduct(tx, user, c.old, c.next);
+      for (const c of p.change) await writeProduct(tx, user, c.old, c.next);
     },
     { timeout: 180_000, maxWait: 20_000 },
   );
-  const saved = { fresh: p.fresh.length, change: change.length };
+  const saved = { fresh: p.fresh.length, change: p.change.length };
   await logActivity({
     user,
     action: "product.import",

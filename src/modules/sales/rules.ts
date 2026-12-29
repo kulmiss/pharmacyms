@@ -7,7 +7,12 @@ const money = z.number().min(0).max(MAX_MONEY);
 const id = z.string().regex(/^[\w-]{8,60}$/, "Bad request.");
 const time = z.iso.datetime();
 /** Who did it. The token shows that this person logged in on this computer. */
-const worker = z.object({ id: z.string().min(1).max(60), token: z.string().max(200) });
+const worker = z.object({
+  id: z.string().min(1).max(60),
+  token: z.string().max(200),
+  /** Started without internet with a PIN that the computer cannot check: the PIN, locked for the server. */
+  sealed: z.string().max(1000).optional(),
+});
 
 export const PayInput = z.object({
   kind: z.enum(["CASH", "MOBILE", "BANK"]),
@@ -45,7 +50,14 @@ export const SaleInput = z.object({
   lines: z.array(SaleLineInput).min(1, "There are no products in this sale.").max(300, "300 lines at most."),
   discount: money.default(0),
   /** A manager said yes to a discount over the limit. token = the server checked the PIN. */
-  approval: z.object({ id: z.string().max(60), token: z.string().max(200) }).nullish(),
+  approval: z
+    .object({
+      id: z.string().max(60),
+      token: z.string().max(200),
+      /** No internet: the PIN, locked. Only the server can open it, and it checks the PIN when the sale arrives. */
+      sealed: z.string().max(1000).optional(),
+    })
+    .nullish(),
   discountWhy: z.string().trim().max(200).default(""),
   tax: z.object({ name: z.string().max(40), inside: z.boolean() }),
   total: money,
@@ -69,6 +81,11 @@ export const EventInput = z.discriminatedUnion("type", [
 ]);
 export type SellEvent = z.output<typeof EventInput>;
 export type SellEventInput = z.input<typeof EventInput>;
+
+/** What a yes to a discount is for: only this sale, with this sum and this discount. */
+export const discountOf = (saleId: string, subtotal: number, discount: number) => `${saleId}|${subtotal}|${discount}`;
+/** What the PIN of a worker is for, when the selling page was opened without internet. */
+export const startOf = (saleId: string) => `start|${saleId}`;
 
 export const ApproveInput = z.object({
   saleId: id,

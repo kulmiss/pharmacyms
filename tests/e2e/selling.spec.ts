@@ -2,7 +2,7 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { branch, call, login } from "../api/helpers";
-import { loginAs, noSideScroll, PASSWORD, PHONES, see } from "./helpers";
+import { countPrints, expectPrinted, loginAs, noSideScroll, PASSWORD, PHONES, see } from "./helpers";
 
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 /** A product in Main Street: box 100, strip 11, pill 1.20. */
@@ -49,6 +49,7 @@ const stockOf = async (id: string) => {
 /** A new computer with an open shift. */
 async function counter(browser: Browser, options?: BrowserContextOptions, who = PHONES.cashier): Promise<Page> {
   const page = await loginAs(browser, who, options);
+  await countPrints(page);
   await page.goto("/sell");
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByLabel(/Money in the cash box now/).fill("100");
@@ -95,6 +96,7 @@ test("a whole sale with the keyboard, the receipt, and closing the shift", async
   await expect(receipt).toContainText("26.80 KES");
   await expect(receipt).toContainText("Demo Pharmacy");
   await expect(receipt).toContainText("DEMO-0001");
+  await expectPrinted(page);
   // The paper is as long as the receipt, not a whole page.
   const size = await page.frameLocator("iframe[data-receipt]").locator("style").last().textContent();
   expect(size).toMatch(/size:80mm (8|9|1\d)\dmm/);

@@ -8,6 +8,7 @@ import { getSettings, moneyOf } from "@/lib/settings";
 import { fullName } from "@/modules/products/rules";
 import { dayOf } from "@/modules/stock/rules";
 import { approversOf } from "./approvals";
+import { lockKey, pinMark } from "./box";
 import { workerToken } from "./registers";
 import type { CounterProduct } from "./counter-types";
 
@@ -75,12 +76,14 @@ export async function counterProducts(branchId: string, ids: string[] | null): P
 
 /** Everything else the selling page needs to start: who, which shift, and the settings. */
 export async function counterStart(reg: Register, user: CurrentUser) {
-  const [s, features, shift, branch, approvers] = await Promise.all([
+  const [s, features, shift, branch, approvers, pin, people] = await Promise.all([
     getSettings(),
     getFeatures(),
     db.shift.findFirst({ where: { registerId: reg.id, closedAt: null } }),
     db.branch.findUniqueOrThrow({ where: { id: reg.branchId } }),
     approversOf(reg.branchId),
+    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { pinHash: true, pinCheck: true } }),
+    db.user.findMany({ where: { active: true }, select: { id: true, pinCheck: true } }),
   ]);
   return {
     now: new Date().toISOString(),
@@ -95,6 +98,14 @@ export async function counterStart(reg: Register, user: CurrentUser) {
       token: workerToken(user.id, reg.id),
       sell: can(user, "sales.sell"),
       shifts: can(user, "shifts.do"),
+      phone: user.phone,
+      role: user.roleName,
+      hasPin: !!pin.pinHash,
+      /**
+       * To check the PIN without internet. Not for people who can say yes to discounts: somebody with time and this
+       * computer could find a short PIN from it.
+       */
+      pinCheck: can(user, "approvals.give") ? null : pin.pinCheck,
     },
     shift: shift && {
       id: shift.id,
@@ -104,6 +115,11 @@ export async function counterStart(reg: Register, user: CurrentUser) {
       openCash: Number(shift.openCash),
     },
     approvers,
+    /**
+     * Who still works here, and a mark that is another one after a new PIN. So this computer forgets people who left,
+     * and old PINs.
+     */
+    people: people.map((p) => ({ id: p.id, mark: pinMark(p.pinCheck) })),
     settings: {
       money: moneyOf(s),
       timeZone: s.pharmacy.timeZone,
@@ -112,6 +128,11 @@ export async function counterStart(reg: Register, user: CurrentUser) {
       receipt: s.receipt,
       name: s.branding.name,
       logoUrl: s.branding.logoUrl,
+      color: s.branding.brandColor,
+      shortcuts: features.shortcuts,
+      idle: s.idleLogoutMinutes,
+      /** With this key the computer locks things that only the server can open. */
+      lock: lockKey(),
       places: {
         mobile: s.payments.mobile.filter((p) => p.on).map(({ id, name }) => ({ id, name })),
         bank: s.payments.bank.filter((p) => p.on).map(({ id, name }) => ({ id, name })),

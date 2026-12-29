@@ -14,28 +14,60 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/components/app-context";
-import { askLogin } from "@/components/login-again";
+import { MyPin } from "@/components/my-pin";
+import { askLogin, IDLE_END } from "@/components/login-again";
 import { Alert, Button, Confirm, Empty, Modal, Skeleton, clsx, useToast } from "@/components/ui";
 import { errorText } from "@/lib/client";
 import { beep } from "@/lib/sound";
 import type { CounterProduct } from "@/modules/sales/counter-types";
 import { addToCart, changeLine, firstUnit } from "../cart";
-import { clearCart, newId, sellState, setCart, tryAgain, useSell, type LocalShift, type Start } from "../engine";
+import {
+  clearCart,
+  newId,
+  offlineStop,
+  sellState,
+  setCart,
+  sync,
+  tryAgain,
+  useSell,
+  type LocalShift,
+  type Start,
+} from "../engine";
 import type { SavedReceipt } from "../idb";
+import { useKeepPage } from "../keep-page";
 import { printReceipt } from "../print";
 import { searchCounter } from "../search";
-import { lookOf, useCart, useCounterNews } from "../use-counter";
+import { lookOf, useCart, useCounterNews, useOnlyWindow } from "../use-counter";
 import { CartLines } from "./cart-lines";
 import { DiscountWindow } from "./discount";
 import { HeldWindow, HoldWindow } from "./held";
 import { PayWindow, type Finished } from "./pay";
 import { Results } from "./results";
+import { SaveToStick } from "./stick";
 import { SetupComputer } from "./setup";
 import { CloseShift, OpenShift, ShiftClosed } from "./shift";
 
 export function SellPage() {
   useCounterNews();
-  const { start } = useSell();
+  const { start, register } = useSell();
+  useKeepPage(!!register && !!start?.settings.offline);
+  const { mine, here } = useOnlyWindow();
+  useEffect(() => {
+    const stay = (e: Event) => {
+      const s = sellState();
+      if (!s.online && !s.start?.worker.hasPin) e.preventDefault();
+    };
+    window.addEventListener(IDLE_END, stay);
+    return () => window.removeEventListener(IDLE_END, stay);
+  }, []);
+  if (!mine)
+    return (
+      <Empty
+        title="Sell is open in another window"
+        text="Only one window of this computer can sell. The open sale is not lost."
+        action={<Button onClick={() => void here()}>Sell in this window</Button>}
+      />
+    );
   return (
     <>
       <Page />
@@ -107,6 +139,8 @@ function CounterBar({
   const { online, waiting, held, register, loggedOut } = useSell();
   const { when } = useApp();
   const [close, setClose] = useState(false);
+  const [pin, setPin] = useState(false);
+  const stop = offlineStop(useSell());
   const stuck = waiting.filter((w) => w.error);
   const waits = waiting.length - stuck.length;
   return (
@@ -134,7 +168,34 @@ function CounterBar({
           <CloudOff className="mr-1 inline h-4 w-4" />
           <b>{online ? "Sending the sales now." : "No internet. Sales are saved here."}</b>{" "}
           {waits > 0 && `${waits} ${waits === 1 ? "waits" : "wait"} on this computer.`}
+          {!online && waits > 0 && (
+            <>
+              {" "}
+              <SaveToStick />
+            </>
+          )}
         </Alert>
+      )}
+      {stop && (
+        <Alert kind="danger">
+          <b>{stop}</b>
+        </Alert>
+      )}
+      {online && start.settings.offline && !start.worker.hasPin && (
+        <Alert>
+          <b>You have no PIN yet.</b> With a PIN you can also open this page when there is no internet.{" "}
+          <button type="button" className="font-semibold underline" onClick={() => setPin(true)}>
+            Set my PIN
+          </button>
+        </Alert>
+      )}
+      {pin && (
+        <MyPin
+          onClose={() => {
+            setPin(false);
+            void sync().catch(() => {});
+          }}
+        />
       )}
       {loggedOut && (
         <Alert kind="danger">
@@ -152,7 +213,8 @@ function CounterBar({
           {stuck[0].error} Nothing is lost. Please tell a manager.{" "}
           <button type="button" className="font-semibold underline" onClick={() => void tryAgain().catch(() => {})}>
             Try again
-          </button>
+          </button>{" "}
+          <SaveToStick />
         </Alert>
       )}
       {shift && shift.userId !== start.worker.id && (
@@ -170,7 +232,7 @@ type Window = "pay" | "discount" | "discount-pay" | "hold" | "held" | "receipts"
 const OFTEN = 12;
 
 function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
-  const { index, held, receipts, often } = useSell();
+  const { index, held, receipts, often, logo } = useSell();
   const { on } = useApp();
   const toast = useToast();
   const { cart, view, today, cash } = useCart(start);
@@ -226,17 +288,20 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
 
   // What stops this sale, in easy words.
   const { online } = useSell();
-  const stop = view.lines.some((l) => l.stop === "gone" || l.stop === "price")
-    ? "Please take out the product that cannot be sold."
-    : view.lines.some((l) => l.stop === "blocked")
-      ? "Please take out the expired product."
-      : view.lines.some((l) => l.stop === "expired")
-        ? "Please look at the red warning first."
-        : online && view.lines.some((l) => l.missing)
-          ? "There is not enough in stock. Please change the number."
-          : view.badDiscount
-            ? "Please look at the discount."
-            : null;
+  const away = offlineStop(useSell());
+  const stop = away
+    ? away
+    : view.lines.some((l) => l.stop === "gone" || l.stop === "price")
+      ? "Please take out the product that cannot be sold."
+      : view.lines.some((l) => l.stop === "blocked")
+        ? "Please take out the expired product."
+        : view.lines.some((l) => l.stop === "expired")
+          ? "Please look at the red warning first."
+          : online && view.lines.some((l) => l.missing)
+            ? "There is not enough in stock. Please change the number."
+            : view.badDiscount
+              ? "Please look at the discount."
+              : null;
   const pay = useCallback(() => {
     if (!cart.lines.length) return;
     if (stop) {
@@ -310,7 +375,9 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
 
   const empty = !cart.lines.length;
   const print = (r: SavedReceipt, again = false) =>
-    void printReceipt(again ? { ...r, mark: "Printed again" } : r, lookOf(s)).catch((e) => toast.error(errorText(e)));
+    void printReceipt(again ? { ...r, mark: "Printed again" } : r, lookOf(s, logo)).catch((e) =>
+      toast.error(errorText(e)),
+    );
   const { money } = view;
   return (
     <div data-own-bar={empty ? undefined : true}>

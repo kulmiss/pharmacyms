@@ -229,6 +229,28 @@ describe("Excel", () => {
       include: { units: { orderBy: { size: "desc" } }, prices: true },
     });
 
+  // Bug: when a coworker saved any product at that moment, the whole import was refused.
+  it("works while coworkers save products", async () => {
+    let busy = true;
+    const coworker = (async () => {
+      for (let i = 0; busy; i++) {
+        const r = await call(manager, "POST", "/products", {
+          name: `${tag} busy ${i}`,
+          units: [{ name: "box", size: 1, price: 0 }],
+        });
+        expect(r.status, JSON.stringify(r.data)).toBe(200);
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    })();
+    try {
+      // A long file, so somebody surely saves in the middle.
+      const lines = Array.from({ length: 1500 }, (_, i) => line(`Busy file ${i}`, "", "box", 5));
+      expect((await send(owner, lines, "?save=1")).data).toEqual({ saved: { fresh: 1500, change: 0 } });
+    } finally {
+      busy = false;
+      await coworker;
+    }
+  });
   it("first only a check, then the save; again gives no doubles", async () => {
     const lines = [line("X1", "5 mg", "box", 50, "pill", 10, 6), line("X2", "", "bottle", 80)];
     const check = (await send(owner, lines)).data.check;

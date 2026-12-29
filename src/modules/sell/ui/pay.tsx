@@ -93,7 +93,9 @@ export function PayWindow({
           })),
           discount: money.discount,
           discountWhy: money.discount ? cart.off.why.trim() : "",
-          approval: view.approved ? { id: cart.approval!.id, token: cart.approval!.token } : null,
+          approval: view.approved
+            ? { id: cart.approval!.id, token: cart.approval!.token, sealed: cart.approval!.sealed }
+            : null,
           tax: { name: s.tax.on ? s.tax.name : "", inside: s.tax.inside },
           total: money.total,
           payments,

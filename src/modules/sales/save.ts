@@ -19,7 +19,7 @@ import { lastCosts } from "@/modules/stock/deliveries";
 import { findOrMakeBatch, lockStock, moveStock, type Move, type Tx } from "@/modules/stock/move";
 import { dayOf } from "@/modules/stock/rules";
 import type { SaleData } from "./rules";
-import { isApproval } from "./approvals";
+import { isApproval, isSealedStart, isSealedYes } from "./approvals";
 import { countAgain, saneTime } from "./shifts";
 
 /** The same sale sent again is the same sale, also when it was marked "offline" in between. */
@@ -47,6 +47,12 @@ export async function saveSale(reg: Register, worker: CurrentUser, data: SaleDat
   const { decimals } = s.pharmacy;
   const money = moneyOf(s);
   if (!can(worker, "sales.sell")) wrong(403, "You are not allowed to sell.", `${worker.name} is not allowed to sell.`);
+  if (data.worker.sealed && !(await isSealedStart(worker, data.worker.sealed, data.id)))
+    wrong(
+      403,
+      "Your PIN was wrong. Please log in again.",
+      `The page was opened without internet in the name of ${worker.name}, but with a wrong PIN. Who sold this?`,
+    );
   if (!worker.allBranches && worker.branchId !== reg.branchId)
     wrong(403, "This computer belongs to another branch.", `${worker.name} works in another branch.`);
   if (!reg.active) wrong(403, "This computer is turned off for selling. Please ask your manager.");
@@ -81,11 +87,15 @@ export async function saveSale(reg: Register, worker: CurrentUser, data: SaleDat
     if (!features.discounts) wrong(403, "Discounts are turned off.");
     else if (data.approval && !inLimit(sum.subtotal, sum.discount, worker.maxDiscount, decimals)) {
       approved = await db.user.findUnique({ where: { id: data.approval.id }, select: { id: true, name: true } });
-      if (!approved || !isApproval(data.approval, data.id, sum.subtotal, sum.discount))
+      const yes =
+        approved &&
+        (isApproval(data.approval, data.id, sum.subtotal, sum.discount) ||
+          (!live && (await isSealedYes(reg, worker, data.approval, data.id, sum.subtotal, sum.discount))));
+      if (!yes)
         wrong(
           403,
           "The yes of the manager is not for this sale any more. Please ask again.",
-          `Discount of ${formatMoney(sum.discount, money)}. ${approved?.name ?? "A manager"} said yes when there was no internet. Please check it.`,
+          `Discount of ${formatMoney(sum.discount, money)}. ${approved?.name ?? "A manager"} should have said yes, but the PIN was wrong. Please check it.`,
         );
     } else if (!inLimit(sum.subtotal, sum.discount, worker.maxDiscount, decimals))
       wrong(

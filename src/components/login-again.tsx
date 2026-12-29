@@ -21,13 +21,33 @@ onLoggedOut(() => {
   return false;
 });
 
+/** There was no internet at "Log out": the login still works. The next page that opens must finish it. */
+const OWED = "logout-owed";
+export const loginDone = () => {
+  try {
+    localStorage.removeItem(OWED);
+  } catch {}
+};
+const logoutOwed = () => {
+  try {
+    return !!localStorage.getItem(OWED);
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Logs out and opens the login page. Other requests of this page can get "not logged in" at the same moment.
  * They must not open the login page in their own way: then the words "you were logged out" are lost.
  */
 export async function logOut(to: string) {
   leaving = true;
-  await api("/auth/logout", { method: "POST" }).catch(() => {});
+  try {
+    localStorage.setItem(OWED, "1");
+  } catch {}
+  await api("/auth/logout", { method: "POST" })
+    .then(loginDone)
+    .catch(() => {});
   leaveNow();
   location.href = to;
 }
@@ -78,6 +98,7 @@ export function LoginAgain() {
         }
       }
       close();
+      loginDone();
       toast.ok("You are logged in again. Now press Save again.");
       void mutate(() => true); // load the lists again
       window.dispatchEvent(new Event("logged-in")); // the counter sends what waits
@@ -132,11 +153,15 @@ export function LoginAgain() {
 }
 
 // ---------- Auto logout after no use ----------
+export const IDLE_END = "idle-end";
 const LAST_USE = "last-use"; // shared by all tabs: work in one tab keeps the other tabs logged in too
 
 /** Logs out after "minutes" with no use. One minute before, it asks, so nobody loses a half-filled form by surprise. */
-export function IdleLogout({ minutes }: { minutes: number }) {
+export function IdleLogout({ minutes, onEnd }: { minutes: number; onEnd?: () => void }) {
   const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (!onEnd && logoutOwed()) void logOut("/login?idle=1");
+  }, [onEnd]);
   useEffect(() => {
     if (!minutes) return;
     let last = Date.now();
@@ -164,14 +189,17 @@ export function IdleLogout({ minutes }: { minutes: number }) {
       } catch {}
       const rest = Math.max(last, other) + total - Date.now();
       if (rest > 0) return setLeft(rest <= warn ? Math.ceil(rest / 1000) : null);
+      // The selling page can say no: without internet and without a PIN, this worker could not come back.
+      if (!window.dispatchEvent(new Event(IDLE_END, { cancelable: true }))) return bump();
       clearInterval(t);
+      if (onEnd) return onEnd();
       await logOut("/login?idle=1");
     }, 1_000);
     return () => {
       clearInterval(t);
       evs.forEach((e) => window.removeEventListener(e, bump));
     };
-  }, [minutes]);
+  }, [minutes, onEnd]);
   return (
     <Modal
       open={left !== null}

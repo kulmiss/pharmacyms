@@ -2,7 +2,9 @@
 import { randomUUID } from "crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { saleMoney } from "../../src/lib/sale";
-import { branch, call, login, PHONES } from "./helpers";
+import { sealBox } from "../../src/modules/sales/box";
+import { discountOf, startOf } from "../../src/modules/sales/rules";
+import { BASE, branch, call, login, PHONES } from "./helpers";
 import { testDb } from "./db";
 
 const PIN = "2580";
@@ -551,5 +553,92 @@ describe("the lists", () => {
     expect((await close(cashier)).status).toBe(403);
     expect((await close(manager)).data.shift).toMatchObject({ difference: 0, closedName: "Mark Manager" });
     expect((await close(manager)).status).toBe(409);
+  });
+});
+
+describe("things from a computer without internet", () => {
+  const lock = async () => (await start(reg)).settings.lock as string;
+  const problem = async (id: string) => (await saved(id))!.problem;
+  it("the PIN of a manager comes later, locked: a right one is a yes, a wrong one is a problem", async () => {
+    const p = await product([{ qty: 100, expiry: GOOD }]);
+    const key = await lock();
+    const one = async (pin: string, forOther = false, offline = true) => {
+      const d = sale(reg, [{ productId: p, unitSize: 10, qty: 1 }], { offline, discount: 1.65 });
+      const what = discountOf(forOther ? randomUUID() : d.id, 11, 1.65);
+      const res = await send(reg, "sale", {
+        ...d,
+        approval: { id: ids.manager, token: "", sealed: sealBox({ pin, what }, key) },
+      });
+      return { id: d.id, res };
+    };
+    const good = await one(PIN);
+    expect(good.res.status, JSON.stringify(good.res.data)).toBe(200);
+    expect(await problem(good.id)).toBe("");
+    expect((await saved(good.id))!.approvedName).toBe("Mark Manager");
+    const bad = await one("1379");
+    expect(bad.res.status).toBe(200);
+    expect(await problem(bad.id)).toContain("the PIN was wrong");
+    // The locked PIN of one sale does not work for another one, and never for a live sale.
+    expect(await problem((await one(PIN, true)).id)).toContain("the PIN was wrong");
+    expect((await one(PIN, false, false)).res.status).toBe(403);
+  });
+  it("the page was opened in the name of a manager: the server checks the PIN of each sale", async () => {
+    const p = await product([{ qty: 100, expiry: GOOD }]);
+    const key = await lock();
+    const { token } = (await start(reg, manager)).worker;
+    const one = async (pin: string, offline: boolean) => {
+      const d = sale(reg, [{ productId: p, unitSize: 1, qty: 1 }], { offline });
+      const worker = { id: ids.manager, token, sealed: sealBox({ pin, what: startOf(d.id) }, key) };
+      return { id: d.id, status: (await send(reg, "sale", { ...d, worker })).status };
+    };
+    const good = await one(PIN, true);
+    expect([good.status, await problem(good.id), (await saved(good.id))!.userName]).toEqual([200, "", "Mark Manager"]);
+    expect(await problem((await one("1379", true)).id)).toContain("wrong PIN");
+    expect((await one("1379", false)).status).toBe(403);
+    expect((await one(PIN, false)).status).toBe(200); // also makes the wrong tries go away
+  });
+  it("the PIN check is only for people without the right to say yes", async () => {
+    expect((await start(reg, manager)).worker).toMatchObject({ pinCheck: null, hasPin: true });
+    const all = JSON.stringify(await start(reg));
+    expect(all).not.toMatch(/pinHash|passwordHash/);
+  });
+
+  const file = (token: string, text: string, from = 0) =>
+    fetch(`${BASE}/api/v1/sell/import?from=${from}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/octet-stream" },
+      body: text,
+    }).then(async (r) => ({ status: r.status, data: await r.json() }));
+  it("a sales file: a manager adds it, two times is no problem, and the computer can still send it", async () => {
+    const r = await register();
+    const id = randomUUID();
+    const p = await product([{ qty: 100, expiry: GOOD }]);
+    const worker = { id: ids.cashier, token: (await start(r)).worker.token };
+    const l = [{ productId: p, unitSize: 1, qty: 10 }];
+    const sales = [sale(r, l, { shiftId: id, worker }), sale(r, l, { shiftId: id, worker })];
+    const events = [
+      { type: "open", data: { id, at: now(), worker, openCash: 50 } },
+      ...sales.map((data) => ({ type: "sale", data })),
+      { type: "sale", data: { id: "broken" } },
+      { type: "close", data: { id, at: now(), worker, countedCash: 74, note: "" } },
+    ];
+    const key = await lock();
+    const text = sealBox({ register: { id: r.id, secret: r.secret }, events }, key);
+    expect((await file(cashier, text)).status).toBe(403);
+    const first = await file(manager, text);
+    expect(first.data).toMatchObject({ letter: r.letter, added: 2, known: 0, next: null });
+    expect(first.data.errors).toEqual(["Number 4 in the file is damaged."]);
+    expect(await left(p)).toEqual([80]);
+    expect((await saved(sales[0].id))!).toMatchObject({ userName: "Carl Cashier", offline: true });
+    const s = await testDb.shift.findUniqueOrThrow({ where: { id } });
+    expect([Number(s.expectedCash), Number(s.difference)]).toEqual([74, 0]);
+    expect((await file(manager, text)).data).toMatchObject({ added: 0, known: 2 });
+    for (const data of sales) expect((await send(r, "sale", { ...data, offline: true })).status).toBe(200);
+    expect(await left(p)).toEqual([80]);
+  });
+  it("strange files are refused", async () => {
+    expect((await file(manager, "hello")).status).toBe(400);
+    const bad = sealBox({ register: { id: reg.id, secret: "x" }, events: [] }, await lock());
+    expect((await file(manager, bad)).status).toBe(400);
   });
 });

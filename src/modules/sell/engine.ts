@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from "react";
 import type { ApiData } from "@/lib/api-types";
 import { api, ClientError, errorText } from "@/lib/client";
-import { receiptNumber, type SellEventInput } from "@/modules/sales/rules";
+import { receiptNumber, startOf, type SellEventInput } from "@/modules/sales/rules";
 import type { CounterProduct } from "@/modules/sales/counter-types";
 import type { GET as StartGet } from "@/app/api/v1/sell/start/route";
 import type { GET as CatalogGet } from "@/app/api/v1/sell/catalog/route";
@@ -27,12 +27,16 @@ import {
 } from "./idb";
 import type { ReceiptData } from "./receipt";
 import { makeIndex, type Index } from "./search";
+import { canSeal, pinFits, seal } from "./seal";
 
 export type Start = NonNullable<ApiData<typeof StartGet>["start"]>;
 type Answer = ApiData<typeof EventPost>;
 export type Register = { id: string; secret: string; letter: string; lastNumber: number };
 export type LocalShift = { id: string; userId: string; userName: string; openedAt: string; openCash: number };
 export type Held = { id: string; at: string; by: string; note: string; cart: Cart; total: number };
+
+/** Everybody who used this computer with internet. They can start here without internet, with the PIN. */
+export type People = Record<string, Start["worker"]>;
 
 type State = {
   /** The things from this computer are loaded. */
@@ -61,6 +65,13 @@ type State = {
   often: Record<string, { size: number; n: number }>;
   /** The shift was closed just now. The page changes at that moment, so the result is kept here until it was read. */
   closed: { result: ShiftResult } | null;
+  people: People;
+  /** The logo of the receipts, kept here so it prints without internet. */
+  logo: string;
+  /** Only on the page for "no internet": who typed the PIN. pin = it could not be checked here. */
+  me: { id: string; pin?: string } | null;
+  /** Who is logged in on the server. On the page for "no internet" this can be another person than "me". */
+  session: string | null;
 };
 export type ShiftResult = Extract<Answer, { shift: unknown }>["shift"] | null;
 
@@ -96,6 +107,10 @@ let state: State = {
   lastSync: null,
   often: {},
   closed: null,
+  people: {},
+  logo: "",
+  me: null,
+  session: null,
 };
 const listeners = new Set<() => void>();
 function set(patch: Partial<State>) {
@@ -121,7 +136,18 @@ const pendingOf = (list: Waiting[]): Pending => {
       for (const l of w.event.data.lines) out.set(l.productId, (out.get(l.productId) ?? 0) + l.qty * l.unitSize);
   return out;
 };
-const setWaiting = (waiting: Waiting[]) => set({ waiting, pending: pendingOf(waiting) });
+const setWaiting = (waiting: Waiting[]) => {
+  set({ waiting, pending: pendingOf(waiting) });
+  noteWaiting(waiting.length);
+};
+/** For the other pages: they show how many sales wait, without loading the whole counter. */
+export const WAITING_NOTE = "counter-waiting";
+function noteWaiting(n: number) {
+  try {
+    if (n) localStorage.setItem(WAITING_NOTE, String(n));
+    else localStorage.removeItem(WAITING_NOTE);
+  } catch {}
+}
 
 // ---------- Start ----------
 let loading: Promise<void> | null = null;
@@ -132,20 +158,29 @@ export function loadCounter() {
     set({ ready: true, broken: errorText(e) });
   }));
 }
+/** Another window worked in the meantime: read everything again. */
+export const loadAgain = () => {
+  loading = null;
+  return loadCounter();
+};
 async function load() {
-  const [register, start, products, waiting, shift, cart, held, receipts, lastSync, often, clock] = await Promise.all([
-    getKv<Register>("register"),
-    getKv<Start>("start"),
-    allProducts(),
-    allWaiting(),
-    getKv<LocalShift | null>("shift"),
-    getKv<Cart>("cart"),
-    getKv<Held[]>("held"),
-    allReceipts(),
-    getKv<string>("lastSync"),
-    getKv<State["often"]>("often"),
-    getKv<number>("clock"),
-  ]);
+  const [register, start, products, waiting, shift, cart, held, receipts, lastSync, often, clock, people, logo] =
+    await Promise.all([
+      getKv<Register>("register"),
+      getKv<Start>("start"),
+      allProducts(),
+      allWaiting(),
+      getKv<LocalShift | null>("shift"),
+      getKv<Cart>("cart"),
+      getKv<Held[]>("held"),
+      allReceipts(),
+      getKv<string>("lastSync"),
+      getKv<State["often"]>("often"),
+      getKv<number>("clock"),
+      getKv<People>("people"),
+      getKv<{ url: string; data: string }>("logo"),
+    ]);
+  noteWaiting(waiting.length);
   set({
     register: register ?? null,
     start: start ?? null,
@@ -160,6 +195,8 @@ async function load() {
     clock: clock ?? 0,
     lastSync: lastSync ?? null,
     often: often ?? {},
+    people: people ?? {},
+    logo: logo?.data ?? "",
     broken: null,
     ready: true,
   });
@@ -201,46 +238,159 @@ async function news(all: boolean) {
   if (!state.register) return;
   const seen = changes;
   try {
-    const { start } = await api<ApiData<typeof StartGet>>("/sell/start", { headers: headers(), stay: true });
-    if (!start) {
+    const { start: fresh } = await api<ApiData<typeof StartGet>>("/sell/start", { headers: headers(), stay: true });
+    if (!fresh) {
       // The server does not know this computer (a new database). Never forget sales that still wait.
       if (state.waiting.length) return set({ online: true });
       await save(["kv", "products"], async (s) => {
-        for (const k of ["register", "start", "shift", "since", "lastSync"]) s("kv").delete(k);
+        for (const k of ["register", "start", "shift", "since", "lastSync", "people"]) s("kv").delete(k);
         s("products").clear();
       });
-      return set({ online: true, register: null, start: null, shift: null, index: makeIndex([]), hasProducts: false });
+      return set({
+        online: true,
+        register: null,
+        start: null,
+        shift: null,
+        people: {},
+        index: makeIndex([]),
+        hasProducts: false,
+      });
     }
-    const lastSync = new Date().toISOString();
+    const people = peopleNow(state.people, fresh);
+    // On the page for "no internet", the person with the PIN sells. Maybe another one is still logged in.
+    const mine = state.me && people[state.me.id];
+    const me = mine ? state.me : null; // this worker left: back to the names
+    const start = mine ? { ...fresh, worker: me!.pin ? { ...mine, maxDiscount: 0 } : mine } : fresh;
+    const lastSync = fresh.now;
     // Something waits here, or happened while we asked: then this computer knows more about its shift than the server.
     const shift = state.waiting.length || seen !== changes ? state.shift : start.shift;
     const register = await save(["kv"], async (s) => {
       const now = (await wait(s("kv").get("register"))) as Register;
       const next = { ...now, lastNumber: Math.max(now.lastNumber, start.register.lastNumber) };
       s("kv").put(next, "register");
-      s("kv").put(start, "start");
+      s("kv").put(fresh, "start");
       s("kv").put(shift, "shift");
-      s("kv").put(lastSync, "lastSync");
+      s("kv").put(people, "people");
       s("kv").put(clockOf(start.now), "clock");
       return next;
     });
     const clock = clockOf(start.now);
-    set({ start, shift, register, clock, online: true, loggedOut: false });
+    set({ start, me, session: fresh.worker.id, shift, register, clock, people, online: true, loggedOut: false });
     const since = all ? undefined : await getKv<string>("since");
     const c = await api<ApiData<typeof CatalogGet>>(
       `/sell/catalog${since ? `?since=${encodeURIComponent(since)}` : ""}`,
       { headers: headers(), stay: true },
     );
     await saveProducts(c.all, c.products, c.gone);
-    await setKv("since", c.next);
+    await save(["kv"], async (s) => {
+      s("kv").put(c.next, "since");
+      s("kv").put(lastSync, "lastSync");
+    });
     showProducts(c.products, c.gone, c.all);
     set({ lastSync });
+    await keepLogo(start.settings.logoUrl);
   } catch (e) {
     if (noAnswer(e)) return set({ online: false });
     if (e instanceof ClientError && e.status === 401) return set({ loggedOut: true });
     throw e;
   }
 }
+/** Who can start here without internet. Forgets people who left, and an old PIN. */
+export function peopleNow(old: People, start: Pick<Start, "worker" | "people">): People {
+  const out: People = {};
+  for (const p of start.people) {
+    const w = p.id === start.worker.id ? start.worker : old[p.id];
+    if (!w) continue;
+    const same = !w.pinCheck || w.pinCheck.split(".")[1].startsWith(p.mark || "-");
+    out[p.id] = same ? w : { ...w, pinCheck: null, hasPin: false };
+  }
+  return out;
+}
+/** A small copy of the logo as text. */
+async function keepLogo(url: string) {
+  const old = await getKv<{ url: string; data: string }>("logo");
+  if ((old?.url ?? "") === url) return;
+  let data = "";
+  if (url) {
+    const r = await fetch(url).catch(() => null);
+    if (!r?.ok) return; // the next time
+    const file = await r.blob();
+    if (file.size < 2_000_000)
+      data = await new Promise<string>((ok) => {
+        const f = new FileReader();
+        f.onloadend = () => ok(typeof f.result === "string" ? f.result : "");
+        f.readAsDataURL(file);
+      });
+  }
+  await setKv("logo", { url, data });
+  set({ logo: data });
+}
+
+// ---------- Without internet ----------
+const DAY = 86_400_000;
+/** Why this computer may not sell now. null = it may. */
+export function offlineStop(s: Pick<State, "online" | "start" | "lastSync" | "waiting">, now = nowHere()) {
+  const set = s.start?.settings;
+  if (!set || (s.online && navigator.onLine)) return null;
+  if (!set.offline) return "No internet. This pharmacy does not sell without internet. Please wait.";
+  if (!s.lastSync) return null;
+  const away = now.getTime() - Date.parse(s.lastSync);
+  if (away < -10 * 60_000)
+    return "The clock of this computer is wrong. Please set the right date and time in Windows, then open this page again.";
+  if (away > set.offlineDays * DAY)
+    return `This computer had no internet for more than ${set.offlineDays} ${set.offlineDays === 1 ? "day" : "days"}. Please connect it to the internet, then you can sell again.`;
+  return null;
+}
+
+type Tries = { n: number; until: number };
+/** Starts the page without internet. A wrong PIN: 5 tries, then a rest that gets longer. */
+export async function startWithPin(id: string, pin: string) {
+  const w = state.people[id];
+  if (!w || !state.start) throw new Error("Please pick your name.");
+  if (!w.hasPin) throw new Error("You have no PIN on this computer. Please log in when the internet is back.");
+  // The try counts before the slow check, so closing the window does not help.
+  const t = await save(["kv"], async (s) => {
+    const all = ((await wait(s("kv").get("tries"))) ?? {}) as Record<string, Tries>;
+    const old = all[id] ?? { n: 0, until: 0 };
+    const rest = old.until - Date.now();
+    // A rest is never longer than 1 hour. More = somebody changed the clock.
+    if (rest > 0 && rest <= 3_600_000)
+      throw new Error(`Too many wrong tries. Please wait ${Math.ceil(rest / 60_000)} minutes.`);
+    const n = old.n + 1;
+    const now = { n, until: n % 5 ? 0 : Date.now() + Math.min(60, 2 ** (n / 5)) * 60_000 };
+    s("kv").put({ ...all, [id]: now }, "tries");
+    return now;
+  });
+  if (w.pinCheck) {
+    if (!(await pinFits(pin, w.pinCheck)))
+      throw new Error(t.until ? "The PIN is wrong. Please wait some minutes." : "The PIN is wrong.");
+    const all = (await getKv<Record<string, Tries>>("tries")) ?? {};
+    await setKv("tries", { ...all, [id]: { n: 0, until: 0 } });
+  } else if (!/^\d{4,8}$/.test(pin)) throw new Error("The PIN must have 4 to 8 numbers.");
+  // The PIN of a manager is not on this computer: the server checks it later. Until then no own discount.
+  const worker = w.pinCheck ? w : { ...w, maxDiscount: 0 };
+  set({ start: { ...state.start, worker }, me: w.pinCheck ? { id } : { id, pin } });
+}
+export const leaveCounter = () => set({ me: null });
+
+/** Who does it. With the locked PIN when this computer could not check it. */
+async function workerNow(saleId?: string) {
+  const { worker, settings } = state.start!;
+  const pin = state.me?.pin;
+  const sealed = pin && saleId && canSeal() ? await seal({ pin, what: startOf(saleId) }, settings.lock) : undefined;
+  return { id: worker.id, token: worker.token, sealed };
+}
+
+/** All waiting things in one locked file, for a USB stick. Only the server can open it. */
+export async function waitingFile() {
+  const { register, start } = state;
+  if (!register || !start || !canSeal()) throw new Error("This computer cannot make the file.");
+  const events = (await allWaiting()).map((w) => asOffline(w.event));
+  const text = await seal({ register: { id: register.id, secret: register.secret }, events }, start.settings.lock);
+  const day = nowHere().toISOString().slice(0, 16).replace(/[T:]/g, "-");
+  return { name: `sales-${register.letter}-${day}.pharmacyms`, text, count: events.length };
+}
+
 function showProducts(list: CounterProduct[], gone: string[] = [], all = false) {
   if (!all && !list.length && !gone.length) return;
   const now = all ? new Map<string, CounterProduct>() : new Map(state.index.byId);
@@ -310,6 +460,9 @@ async function submit(
   changes++;
   const behind = state.waiting.length > 0; // older things first
   const seq = await save(["kv", "queue", "receipts"], async (s) => {
+    // Another window of this computer was faster.
+    if (event.type === "sale" && ((await wait(s("kv").get("cart"))) as Cart | undefined)?.id !== event.data.id)
+      throw new Error("This sale was finished in another window already. Please open the page again.");
     write(s("kv"), { receipts: s("receipts") });
     return (await wait(s("queue").add({ event: behind ? asOffline(event) : event }))) as number;
   });
@@ -459,6 +612,9 @@ const KEEP_RECEIPTS = 200;
 export async function finishSale(sale: NewSale, receipt: Omit<ReceiptData, "number" | "at">) {
   const { register, shift, start, cart } = state;
   if (!register || !shift || !start) throw new Error("Please open a shift first.");
+  const stop = offlineStop(state);
+  if (stop) throw new Error(stop);
+  const worker = await workerNow(cart.id);
   const at = nowHere().toISOString();
   const often = { ...state.often };
   for (const l of cart.lines) often[l.productId] = { size: l.size, n: (often[l.productId]?.n ?? 0) + 1 };
@@ -480,7 +636,7 @@ export async function finishSale(sale: NewSale, receipt: Omit<ReceiptData, "numb
       number,
       shiftId: shift.id,
       at,
-      worker: { id: start.worker.id, token: start.worker.token },
+      worker,
     },
   };
   let sent: Sent;
@@ -512,6 +668,8 @@ export async function finishSale(sale: NewSale, receipt: Omit<ReceiptData, "numb
 export async function openShiftHere(openCash: number) {
   const { start } = state;
   if (!start) throw new Error("Please wait. The page is still loading.");
+  const stop = offlineStop(state);
+  if (stop) throw new Error(stop);
   const shift: LocalShift = {
     id: newId(),
     userId: start.worker.id,

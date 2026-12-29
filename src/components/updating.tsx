@@ -36,7 +36,8 @@ export function UpdatingScreen() {
     }, ASK_AGAIN);
     return () => clearInterval(t);
   }, [on, mutate]);
-  if (!on) return null;
+  // The selling page goes on: sales wait on the computer until the update is ready.
+  if (!on || /^\/(sell|counter)$/.test(location.pathname)) return null;
   return createPortal(
     <div
       role="alertdialog"

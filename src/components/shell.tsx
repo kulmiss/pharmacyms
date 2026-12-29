@@ -41,6 +41,7 @@ import { useCanOpen, usePageRule } from "./can-open";
 import { useEsc, useStillPage } from "./layers";
 import { leaveTo } from "./leave-guard";
 import { LoadProblemProvider } from "./load-problem";
+import { SalesWait } from "./sales-wait";
 import { UpdatingScreen } from "./updating";
 import { IdleLogout, LoginAgain, logOut } from "./login-again";
 
@@ -173,6 +174,7 @@ function Frame({ children }: { children: ReactNode }) {
           tabIndex={-1}
           className="mx-auto max-w-[1600px] p-3 outline-none sm:p-5 max-lg:not-print:not-short:pb-24!"
         >
+          <SalesWait />
           {blocked ? <NotAllowed reason={blocked} /> : children}
         </main>
       </div>

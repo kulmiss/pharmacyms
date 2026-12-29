@@ -63,6 +63,7 @@ model User {
   createdAt    DateTime      @default(now())
   sessions     Session[]
   pinHash      String? // a short number to say yes at the counter (big discount, return)
+  pinCheck     String? // lets a computer at the counter check the PIN without internet. Never sent for managers
 
   @@index([branchId])
 }

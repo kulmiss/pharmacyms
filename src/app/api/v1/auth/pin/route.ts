@@ -4,6 +4,7 @@ import { checkPassword, hashPassword } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { countWrong, failIfLocked } from "@/modules/auth/two-step";
+import { makePinCheck } from "@/modules/sales/box";
 import { pinProblem } from "@/modules/sales/rules";
 
 const Schema = z.object({ password: z.string().min(1, "Type your password."), pin: z.string().max(20) });
@@ -24,7 +25,10 @@ export const POST = route({}, async ({ req, user }) => {
       if (e instanceof ApiError && e.status === 401) fail(400, "Your password is wrong.", "password");
       throw e;
     });
-  await db.user.update({ where: { id: u.id }, data: { pinHash: await hashPassword(pin) } });
+  await db.user.update({
+    where: { id: u.id },
+    data: { pinHash: await hashPassword(pin), pinCheck: await makePinCheck(pin) },
+  });
   await logActivity({
     user,
     action: "pin.set",
