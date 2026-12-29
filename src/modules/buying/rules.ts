@@ -67,6 +67,8 @@ export const PaymentInput = z.object({
   placeId: z.string().default(""),
   number: text(60, "The payment number"),
   note: text(300, "The note"),
+  /** Cash from the cash box of this shift. Empty = other money (the safe, the owner). */
+  shiftId: z.string().nullish(),
   /** The worker said yes to paying more than we owe. */
   more: z.boolean().default(false),
 });

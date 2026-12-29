@@ -574,6 +574,7 @@ model SupplierPayment {
   name       String // "Cash", or the name of the service on that day
   number     String    @default("") // payment number
   note       String    @default("")
+  shiftId    String? // cash from the cash box of this shift. Empty = other money (the safe, the owner)
   at         DateTime  @default(now())
   userId     String?
   userName   String
@@ -583,6 +584,7 @@ model SupplierPayment {
 
   @@index([supplierId, at])
   @@index([deliveryId])
+  @@index([shiftId])
 }
 
 model SupplierReturn {

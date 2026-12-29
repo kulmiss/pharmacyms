@@ -4,6 +4,7 @@ import { createHash } from "crypto";
 import type { Batch, Register, Sale } from "@prisma/client";
 import { fail } from "@/lib/api";
 import { can, type CurrentUser } from "@/lib/auth";
+import { addAlert } from "@/lib/alerts";
 import { logActivity } from "@/lib/activity";
 import { isExpired, takeFrom } from "@/lib/batches";
 import { dayKey } from "@/lib/dates";
@@ -272,6 +273,8 @@ function checkPayments(data: SaleData, total: number, decimals: number, places: 
 
 /** The shift of the sale. A sale from before without its shift (it never came) gets one, so it is not lost. */
 async function shiftFor(tx: Tx, reg: Register, worker: CurrentUser, data: SaleData, live: boolean, problems: string[]) {
+  // Nobody closes the shift while we save: else its cash is counted without this sale.
+  await tx.$queryRaw`SELECT id FROM "Shift" WHERE id = ${data.shiftId} FOR SHARE`;
   const shift = await tx.shift.findUnique({ where: { id: data.shiftId } });
   if (shift && shift.registerId === reg.id) {
     if (shift.closedAt && live) fail(409, "This shift is closed. Please open a new one.");
@@ -345,6 +348,41 @@ async function tellActivity(
       ...base,
       action: "sale.expired",
       summary: `Saw the red warning and sold expired products: ${expired.map((l) => fullName(products.get(l.productId)!)).join(", ")} (${sale.number})`,
+    });
+  if (expired.length)
+    await addAlert({
+      type: "expired_sold",
+      level: "danger",
+      title: `Expired product sold: ${fullName(products.get(expired[0].productId)!)}${expired.length > 1 ? ` and ${expired.length - 1} more` : ""}`,
+      body: `${worker.name} saw the red warning and sold it (${sale.number}).`,
+      link: `/sales/${sale.id}`,
+      branchId: reg.branchId,
+      permission: "approvals.give",
+      key: `expired|${sale.id}`,
+    });
+  const { bigDiscount, pharmacy } = await getSettings();
+  const off = Number(sale.subtotal) ? (Number(sale.discount) / Number(sale.subtotal)) * 100 : 0;
+  if (off > bigDiscount)
+    await addAlert({
+      type: "big_discount",
+      level: "warn",
+      title: `Big discount: ${Math.round(off)}% (${formatMoney(sale.discount, { currency: sale.currency, decimals: pharmacy.decimals })})`,
+      body: `${worker.name} sold ${sale.number}.${sale.approvedName ? ` ${sale.approvedName} said yes.` : ""}${sale.discountWhy ? ` Why: ${sale.discountWhy}` : ""}`,
+      link: `/sales/${sale.id}`,
+      branchId: reg.branchId,
+      permission: "shifts.view",
+      key: `discount|${sale.id}`,
+    });
+  if (sale.problem)
+    await addAlert({
+      type: "sale_problem",
+      level: "warn",
+      title: `Please check sale ${sale.number}`,
+      body: sale.problem.split("\n").join(" "),
+      link: `/sales/${sale.id}`,
+      branchId: reg.branchId,
+      permission: "approvals.give",
+      key: `problem|${sale.id}`,
     });
   if (sale.approvedName)
     await logActivity({

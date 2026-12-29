@@ -16,6 +16,7 @@ export const GET = route({ perm: ["sales.view", "sales.sell"], feature: "sales" 
       include: {
         lines: { orderBy: { pos: "asc" }, select: { name: true, qty: true, unitName: true } },
         payments: { select: { name: true } },
+        _count: { select: { returns: true } },
       },
     }),
     db.sale.count({ where }),
@@ -34,6 +35,7 @@ export const GET = route({ perm: ["sales.view", "sales.sell"], feature: "sales" 
       total: Number(s.total),
       discount: Number(s.discount),
       status: s.status,
+      returned: s._count.returns > 0,
       offline: s.offline,
       problem: !!s.problem && !s.problemSeen,
       products: s.lines.map((l) => l.name),

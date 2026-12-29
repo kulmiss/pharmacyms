@@ -10,6 +10,8 @@ import { toCurrentUser } from "../src/lib/auth";
 import { saleMoney } from "../src/lib/sale";
 import { addRegister } from "../src/modules/sales/registers";
 import { receiptNumber } from "../src/modules/sales/rules";
+import { addMoneyOut } from "../src/modules/sales/money-out";
+import { cancelSale, decide, takeBack } from "../src/modules/sales/returns";
 import { saveSale } from "../src/modules/sales/save";
 import { closeShift, expectedCash, openShift } from "../src/modules/sales/shifts";
 import { dayKey, moveDay } from "../src/lib/dates";
@@ -213,6 +215,10 @@ async function addBuying() {
 async function addSales() {
   if (await db.sale.count()) return;
   const today = dayKey(new Date(), SETTINGS.pharmacy.timeZone);
+  const owner = await db.user.findUniqueOrThrow({
+    where: { phone: "+254700000001" },
+    include: { roles: true, branch: true },
+  });
   for (const [, phone, each] of [
     ["Main Street", "+254700000004", 7],
     ["Garden Road", "+254700000014", 4],
@@ -282,6 +288,33 @@ async function addSales() {
           ],
         });
       }
+      const boss = toCurrentUser(owner, SETTINGS.pharmacy.timeZone);
+      if (day % 3 === 0) {
+        const cost = {
+          kind: "COST",
+          amount: 150,
+          reason: "Tea and sugar",
+          branchId: register.branchId,
+          shiftId,
+        } as const;
+        const { id } = await addMoneyOut(boss, cost);
+        await db.moneyOut.update({ where: { id }, data: { at: at(300) } });
+      }
+      if ([2, 4, 6].includes(day)) {
+        // One piece of the last sale comes back. The older ones are decided already.
+        const saleId = `demo-${register.letter}-${no}`;
+        const line = await db.saleLine.findFirstOrThrow({ where: { saleId } });
+        await takeBack(boss, saleId, {
+          reason: day < 6 ? "Bought the wrong size" : "The pack was open",
+          lines: [{ lineId: line.id, qty: line.unitSize }],
+          cash: false,
+          shiftId,
+        });
+        const r = await db.saleReturn.findFirstOrThrow({ where: { saleId }, include: { lines: true } });
+        if (day > 2) await decide(boss, r.lines[0].id, day < 6 ? "BACK" : "GONE");
+        await db.saleReturn.update({ where: { id: r.id }, data: { at: at(500) } });
+      }
+      if (day === 5) await cancelSale(boss, `demo-${register.letter}-${no}`, { reason: "Typed two times" });
       const { expected } = await expectedCash(db, shiftId);
       await closeShift(register, worker, {
         id: shiftId,

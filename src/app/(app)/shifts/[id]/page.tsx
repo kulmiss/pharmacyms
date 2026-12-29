@@ -41,6 +41,7 @@ export default function ShiftPage() {
         ["Sold in cash", c.sold],
         ...(c.returned ? ([["Given back to customers", -c.returned]] as [string, number][]) : []),
         ...(c.out ? ([["Money out", -c.out]] as [string, number][]) : []),
+        ...(c.paid ? ([["Paid to suppliers", -c.paid]] as [string, number][]) : []),
       ]
     : [];
   return (

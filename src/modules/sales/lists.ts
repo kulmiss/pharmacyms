@@ -5,6 +5,9 @@ import { can, canSeeBranch, type CurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { listBranch } from "@/modules/stock/branch";
 import { dayOf } from "@/modules/stock/rules";
+import type { Paid } from "@/lib/sale";
+import { approversOf } from "./approvals";
+import { noCancel } from "./rules";
 import { expectedCash } from "./shifts";
 
 export function saleWhere(user: CurrentUser, q: URLSearchParams): Prisma.SaleWhereInput {
@@ -21,6 +24,7 @@ export function saleWhere(user: CurrentUser, q: URLSearchParams): Prisma.SaleWhe
     ...(only === "problem" ? { problem: { not: "" }, problemSeen: null } : {}),
     ...(only === "cancelled" ? { status: "CANCELLED" } : {}),
     ...(only === "discount" ? { discount: { gt: 0 } } : {}),
+    ...(only === "returned" ? { returns: { some: {} } } : {}),
     ...(only === "expired" ? { lines: { some: { expired: true } } } : {}),
     ...(["CASH", "MOBILE", "BANK"].includes(only ?? "") ? { payments: { some: { kind: only! } } } : {}),
     ...(search
@@ -44,16 +48,20 @@ export async function oneSale(user: CurrentUser, id: string) {
       lines: { orderBy: { pos: "asc" }, include: { batches: true } },
       payments: true,
       shift: { select: { id: true, userName: true, closedAt: true } },
+      returns: { orderBy: { at: "asc" }, include: { lines: { include: { line: { select: { name: true } } } } } },
     },
   });
   if (!canSeeBranch(user, s.branchId)) fail(404, "This sale does not exist.");
   if (!can(user, "sales.view") && s.userId !== user.id) fail(403, "You can only see your own sales.");
   const seeCost = can(user, "costs.view");
-  const [branch, register] = await Promise.all([
+  const askCancel = s.status === "DONE" && !s.shift.closedAt && !can(user, "sales.cancel") && can(user, "sales.sell");
+  const [cancellers, units, branch, register] = await Promise.all([
+    askCancel ? approversOf(s.branchId, "sales.cancel") : [],
+    db.productUnit.findMany({ where: { productId: { in: s.lines.map((l) => l.productId) } } }),
     db.branch.findUniqueOrThrow({ where: { id: s.branchId }, select: { name: true, address: true, phone: true } }),
     db.register.findUnique({ where: { id: s.registerId }, select: { letter: true, name: true } }),
   ]);
-  const { bodyHash: _, cost, lines, payments, ...sale } = s;
+  const { bodyHash: _, cost, lines, payments, returns, ...sale } = s;
   return {
     ...sale,
     subtotal: Number(s.subtotal),
@@ -63,6 +71,32 @@ export async function oneSale(user: CurrentUser, id: string) {
     cost: seeCost ? Number(cost) : null,
     branch,
     register,
+    /** Why it cannot be cancelled now. */
+    noCancel: noCancel({ status: s.status, returns: returns.length, shiftClosed: !!s.shift.closedAt }),
+    /** Who can say yes with a PIN, for a worker who may not cancel alone. */
+    cancellers: cancellers.map(({ id, name }) => ({ id, name })),
+    returns: returns.map((r) => ({
+      id: r.id,
+      number: r.number,
+      at: r.at,
+      userName: r.userName,
+      approvedName: r.approvedName,
+      reason: r.reason,
+      total: Number(r.total),
+      tax: Number(r.tax),
+      /** The buying price of what is on sale again. */
+      costBack: seeCost ? r.lines.filter((l) => l.state === "BACK").reduce((n, l) => n + Number(l.cost), 0) : 0,
+      payments: r.payments as Paid[],
+      lines: r.lines.map((l) => ({
+        id: l.id,
+        lineId: l.lineId,
+        name: l.line.name,
+        baseQty: l.baseQty,
+        amount: Number(l.amount),
+        state: l.state,
+        units: units.filter((u) => u.productId === l.productId).map((u) => ({ name: u.name, size: u.size })),
+      })),
+    })),
     lines: lines.map((l) => ({
       id: l.id,
       productId: l.productId,

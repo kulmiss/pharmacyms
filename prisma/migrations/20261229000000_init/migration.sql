@@ -533,6 +533,7 @@ CREATE TABLE "SupplierPayment" (
     "name" TEXT NOT NULL,
     "number" TEXT NOT NULL DEFAULT '',
     "note" TEXT NOT NULL DEFAULT '',
+    "shiftId" TEXT,
     "at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "userId" TEXT,
     "userName" TEXT NOT NULL,
@@ -947,6 +948,9 @@ CREATE INDEX "SupplierPayment_supplierId_at_idx" ON "SupplierPayment"("supplierI
 
 -- CreateIndex
 CREATE INDEX "SupplierPayment_deliveryId_idx" ON "SupplierPayment"("deliveryId");
+
+-- CreateIndex
+CREATE INDEX "SupplierPayment_shiftId_idx" ON "SupplierPayment"("shiftId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "SupplierReturn_number_key" ON "SupplierReturn"("number");

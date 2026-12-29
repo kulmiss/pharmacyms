@@ -48,6 +48,7 @@ export const DEFAULT_SETTINGS = {
   returnDays: 7, // a customer can bring medicine back this many days after the sale
   offlineDays: 7, // a computer can sell without internet this many days after its last contact with the server
   bigDiscount: 20, // an alert goes out when a discount is bigger than this percent
+  manyReturns: 5, // an alert goes out when one worker takes back this many times on one day
   messageTexts: {
     resetCode: "{company}: Your code to set a new password is {code}. Do not share it.",
   },

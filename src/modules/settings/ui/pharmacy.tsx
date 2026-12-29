@@ -190,9 +190,10 @@ export function Selling({ s, onSaved }: Props) {
     returnDays: String(s.returnDays),
     offlineDays: String(s.offlineDays),
     bigDiscount: String(s.bigDiscount),
+    manyReturns: String(s.manyReturns),
   });
   const { busy, save } = useSave(onSaved);
-  const box = (key: "returnDays" | "offlineDays" | "bigDiscount", label: string, hint: string) => (
+  const box = (key: "returnDays" | "offlineDays" | "bigDiscount" | "manyReturns", label: string, hint: string) => (
     <Field label={label} hint={hint}>
       <Input data-field={key} type="number" value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} />
     </Field>
@@ -239,6 +240,11 @@ export function Selling({ s, onSaved }: Props) {
           "The owner gets an alert when a discount is bigger than this.",
         )}
         {box(
+          "manyReturns",
+          "Alert for many returns",
+          "The managers get an alert when one worker takes medicine back this many times on one day.",
+        )}
+        {box(
           "offlineDays",
           "Days to sell without internet",
           "After this many days without internet, the computer must go online one time before it can sell again.",
@@ -255,6 +261,7 @@ export function Selling({ s, onSaved }: Props) {
               returnDays: numberOrEmpty(f.returnDays),
               offlineDays: numberOrEmpty(f.offlineDays),
               bigDiscount: numberOrEmpty(f.bigDiscount),
+              manyReturns: numberOrEmpty(f.manyReturns),
             },
             true,
           )

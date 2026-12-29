@@ -5,6 +5,7 @@ import { Button, Checkbox, Field, Input, Modal, Select, Textarea, useToast } fro
 import { api, errorText } from "@/lib/client";
 import { BAD_NUMBER, typedNumber } from "@/lib/money";
 import { useFormKey } from "@/lib/use-form-key";
+import { CashBox } from "@/modules/sales/ui/cash-box";
 import type { PayKind } from "../rules";
 
 /** Write down a payment to a supplier: for one bill, or for the oldest bills. */
@@ -26,6 +27,7 @@ export function PayForm({
   const toast = useToast();
   const once = useFormKey();
   const [f, setF] = useState({ amount: owe > 0 ? String(owe) : "", way: "CASH|", number: "", note: "", more: false });
+  const [box, setBox] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [kind, placeId] = f.way.split("|") as [PayKind, string];
   const amount = typedNumber(f.amount);
@@ -35,7 +37,16 @@ export function PayForm({
     setBusy(true);
     try {
       await api(`/suppliers/${supplier.id}/payments`, {
-        body: { deliveryId: bill?.id ?? null, amount, kind, placeId, number: f.number, note: f.note, more: f.more },
+        body: {
+          deliveryId: bill?.id ?? null,
+          amount,
+          kind,
+          placeId,
+          number: f.number,
+          note: f.note,
+          more: f.more,
+          shiftId: box,
+        },
         once,
       });
       toast.ok("Payment saved.");
@@ -93,6 +104,7 @@ export function PayForm({
             ))}
           </Select>
         </Field>
+        {kind === "CASH" && <CashBox value={box} onChange={setBox} />}
         {kind !== "CASH" && (
           <Field label="Payment number">
             <Input data-field="number" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} />

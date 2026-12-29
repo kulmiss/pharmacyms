@@ -1,6 +1,8 @@
 // Suppliers, orders, bills, payments, and products that go back to the supplier.
 // Locks are always taken in this order: order, supplier, stock.
 import type { z } from "zod";
+import { useBox } from "@/modules/sales/cash";
+import { countAgain } from "@/modules/sales/shifts";
 import { fail } from "@/lib/api";
 import { can, canSeeBranch, type CurrentUser } from "@/lib/auth";
 import { diff, logActivity } from "@/lib/activity";
@@ -222,8 +224,10 @@ export async function paySupplier(user: CurrentUser, supplierId: string, data: z
       : Math.max(0, (await debtsOf(tx, dayKey(new Date(), user.timeZone), { supplierId })).get(supplierId)?.debt ?? 0);
     if (data.amount > debt && !data.more)
       fail(400, `This is more than we owe (${formatMoney(debt, moneyOf(s))}).`, "amount");
+    const box = data.kind === "CASH" && data.shiftId ? await useBox(tx, user, data.shiftId) : null;
     const payment = await tx.supplierPayment.create({
       data: {
+        shiftId: box?.id,
         supplierId,
         deliveryId: bill?.id ?? null,
         branchId: bill?.branchId ?? user.branchId,
@@ -263,6 +267,10 @@ export async function removePayment(user: CurrentUser, id: string, why: string) 
     });
     if (!done.count) fail(409, "Someone took this payment back already.");
     await settle(tx, p.supplierId);
+    if (p.shiftId) {
+      await tx.$queryRaw`SELECT id FROM "Shift" WHERE id = ${p.shiftId} FOR UPDATE`;
+      await countAgain(tx, p.shiftId);
+    }
   });
   await logActivity({
     user,

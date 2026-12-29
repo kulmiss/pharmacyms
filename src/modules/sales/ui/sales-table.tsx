@@ -11,9 +11,16 @@ import type { GET as SalesGet } from "@/app/api/v1/sales/route";
 
 type Row = ApiData<typeof SalesGet>["sales"][number];
 
-export const SALE_BADGES = (s: { status: string; problem: boolean; offline: boolean; discount: number }) => (
+export const SALE_BADGES = (s: {
+  status: string;
+  problem: boolean;
+  offline: boolean;
+  discount: number;
+  returned: boolean;
+}) => (
   <span className="inline-flex flex-wrap gap-1">
     {s.status === "CANCELLED" && <Badge color="red">Cancelled</Badge>}
+    {s.returned && <Badge color="amber">Returned</Badge>}
     {s.problem && <Badge color="amber">Please check</Badge>}
     {s.offline && <Badge>No internet</Badge>}
     {s.discount > 0 && <Badge color="blue">Discount</Badge>}

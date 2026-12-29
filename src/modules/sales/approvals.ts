@@ -15,7 +15,7 @@ import { discountOf, startOf, type ApproveInput } from "./rules";
 const withRoles = { roles: { orderBy: { name: "asc" } }, branch: true } as const;
 
 /** Who can say yes in this branch: they have the right, and a PIN. */
-export async function approversOf(branchId: string) {
+export async function approversOf(branchId: string, right = "approvals.give") {
   const all = await db.user.findMany({
     where: { active: true, pinHash: { not: null } },
     include: withRoles,
@@ -23,7 +23,7 @@ export async function approversOf(branchId: string) {
   });
   return all
     .map((u) => toCurrentUser(u, ""))
-    .filter((u) => can(u, "approvals.give") && (u.allBranches || u.branchId === branchId))
+    .filter((u) => can(u, right) && (u.allBranches || u.branchId === branchId))
     .map((u) => ({ id: u.id, name: u.name, maxDiscount: u.maxDiscount }));
 }
 

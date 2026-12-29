@@ -139,6 +139,7 @@ export function ShiftClosed({ start }: { start: Start }) {
               ["Sold in cash", r.sold!],
               ["Given back to customers", -r.returned!],
               ["Money out", -r.out!],
+              ["Paid to suppliers", -r.paid!],
             ]
               .filter(([, n], i) => i < 2 || n)
               .map(([a, n]) => (

@@ -134,6 +134,7 @@ export const SettingsSchema = z.object({
   returnDays: whole("Days to bring medicine back", 0, 365).optional(),
   offlineDays: whole("Days to sell without internet", 1, 30).optional(),
   bigDiscount: whole("Big discount alert", 1, 100).optional(),
+  manyReturns: whole("Many returns alert", 1, 1000).optional(),
   messageTexts: z
     .object({ resetCode: msgText.includes("{code}", { message: "The reset message must have {code} in it." }) })
     .optional(),

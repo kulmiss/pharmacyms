@@ -13,6 +13,7 @@ const ONLY = {
   problem: "Please check",
   discount: "With a discount",
   expired: "With an expired product",
+  returned: "With a return",
   cancelled: "Cancelled",
   CASH: "Paid in cash",
   MOBILE: "Paid with mobile money",

@@ -118,3 +118,13 @@ export function nextLetter(last: string | null): string {
 }
 /** A-000123 */
 export const receiptNumber = (letter: string, n: number) => `${letter}-${String(n).padStart(6, "0")}`;
+
+/** Why this sale cannot be cancelled. null = it can. */
+export const noCancel = (s: { status: string; returns: number; shiftClosed: boolean }) =>
+  s.status !== "DONE"
+    ? "This sale is cancelled already."
+    : s.returns
+      ? "Some products of this sale came back already. Please use Take back for the rest."
+      : s.shiftClosed
+        ? "The shift of this sale is closed, and its money is counted. Please use Take back."
+        : null;

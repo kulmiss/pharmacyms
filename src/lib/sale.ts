@@ -67,3 +67,44 @@ export const percentOff = (subtotal: number, percent: number, decimals: number) 
 /** Is this discount inside the limit of the worker? One smallest coin more is fine: that is only rounding. */
 export const inLimit = (subtotal: number, discount: number, maxPercent: number, decimals: number) =>
   discount <= 0 || discount <= roundTo((subtotal * maxPercent) / 100, decimals) + 1e-9;
+
+/**
+ * A customer brings a part of a line back: the money (or tax, or cost) of that part. before = what came back earlier.
+ * All parts together are always exactly the whole.
+ */
+export const partOf = (whole: number, base: number, before: number, now: number, decimals: number) =>
+  roundTo(roundTo((whole * (before + now)) / base, decimals) - roundTo((whole * before) / base, decimals), decimals);
+
+export type Paid = { kind: string; placeId: string; name: string; amount: number };
+/**
+ * How the money goes back: the same way as it came, in the same order. back = what went back earlier.
+ * cash = everything in cash.
+ */
+export function moneyBack(paid: Paid[], back: Paid[], total: number, cash: boolean, decimals: number): Paid[] {
+  if (cash || !paid.length) return total > 0 ? [{ kind: "CASH", placeId: "", name: "Cash", amount: total }] : [];
+  const used = new Map<string, number>();
+  const key = (p: Paid) => `${p.kind}|${p.placeId}`;
+  for (const b of back) used.set(key(b), (used.get(key(b)) ?? 0) + b.amount);
+  const out = new Map<string, Paid>();
+  let left = total;
+  for (const p of paid) {
+    const gone = Math.min(used.get(key(p)) ?? 0, p.amount);
+    used.set(key(p), (used.get(key(p)) ?? 0) - gone);
+    const n = roundTo(Math.min(left, p.amount - gone), decimals);
+    if (n <= 0) continue;
+    const same = out.get(key(p));
+    out.set(key(p), { ...p, amount: roundTo((same?.amount ?? 0) + n, decimals) });
+    left = roundTo(left - n, decimals);
+  }
+  // Earlier money went back in cash, so not everything fits the old way: the rest is cash.
+  if (left > 0) {
+    const same = out.get("CASH|");
+    out.set("CASH|", {
+      kind: "CASH",
+      placeId: "",
+      name: "Cash",
+      amount: roundTo((same?.amount ?? 0) + left, decimals),
+    });
+  }
+  return [...out.values()].map(({ kind, placeId, name, amount }) => ({ kind, placeId, name, amount }));
+}

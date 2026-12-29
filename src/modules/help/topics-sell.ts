@@ -161,6 +161,59 @@ export const SELL_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "take-back",
+    part: "role",
+    perm: ["returns.do"],
+    title: "Take medicine back from a customer",
+    sub: "Find the receipt, write why, give the money back.",
+    page: { href: "/sales", label: "Open Sales" },
+    blocks: [
+      {
+        steps: [
+          "Find the sale with the receipt number, and open it.",
+          'Press "Take back". Type how many came back, and why.',
+          "The system counts the money: the same way as the customer paid.",
+          "A manager says yes with the PIN.",
+          "Put the product aside. It is not on sale again.",
+          'On the page Returns, press "Sell again" or "Throw away". The pharmacist decides this.',
+        ],
+      },
+      { p: "The owner sets in Settings how many days a customer can bring medicine back." },
+    ],
+  },
+  {
+    id: "cancel-sale",
+    part: "role",
+    perm: ["sales.sell", "sales.cancel"],
+    title: "Cancel a sale that was a mistake",
+    sub: "The products did not leave the pharmacy.",
+    page: { href: "/sales", label: "Open Sales" },
+    blocks: [
+      {
+        steps: [
+          'Open the sale and press "Cancel the sale".',
+          "Write why. A manager says yes with the PIN.",
+          "The products go back in the stock. Give the money back if the customer paid.",
+        ],
+      },
+      { p: "A cancelled sale stays in the list, with the reason and the name. Nobody can delete it." },
+      { p: 'After the shift is closed you cannot cancel. Then use "Take back".' },
+    ],
+  },
+  {
+    id: "money-out",
+    part: "role",
+    perm: ["moneyout.add"],
+    title: "Money out: small costs",
+    sub: "Tea, transport, cash that goes to the bank.",
+    page: { href: "/money-out", label: "Open Money out" },
+    blocks: [
+      { p: "Write down each time that money goes out: how much, what for, and from which cash box." },
+      { p: "Then the cash box is right when the shift is closed." },
+      { tip: "Typed it wrong? Take the line back and write a new one." },
+    ],
+  },
+  {
     id: "shifts-all",
     part: "role",
     perm: ["shifts.view"],

@@ -13,6 +13,7 @@ import {
   ScanLine,
   Wallet,
   DatabaseBackup,
+  HandCoins,
   History,
   Home,
   KeyRound,
@@ -28,6 +29,7 @@ import {
   Tags,
   ToggleRight,
   Truck,
+  Undo2,
   UserCog,
 } from "lucide-react";
 import { ONLY_SUPER_ADMIN } from "@/lib/permissions";
@@ -52,6 +54,8 @@ export const NAV: NavGroup[] = [
       { href: "/", label: "Home", icon: Home },
       { href: "/sell", label: "Sell", icon: ScanLine, perm: ["sales.sell", "shifts.do"], feature: "sales" },
       { href: "/sales", label: "Sales", icon: Receipt, perm: ["sales.view", "sales.sell"], feature: "sales" },
+      { href: "/returns", label: "Returns", icon: Undo2, perm: ["returns.do", "sales.view"], feature: "returns" },
+      { href: "/money-out", label: "Money out", icon: HandCoins, perm: "moneyout.view", feature: "money_out" },
       { href: "/shifts", label: "Shifts", icon: Wallet, perm: ["shifts.view", "shifts.do"], feature: "sales" },
     ],
   },

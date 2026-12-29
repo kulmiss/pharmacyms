@@ -2,6 +2,7 @@
 import type { Register } from "@prisma/client";
 import { fail } from "@/lib/api";
 import type { CurrentUser } from "@/lib/auth";
+import { addAlert } from "@/lib/alerts";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { formatMoney, roundTo } from "@/lib/money";
@@ -43,13 +44,15 @@ export async function openShift(reg: Register, worker: CurrentUser, data: z.outp
 
 /** The cash that must be in the drawer: at the start, plus cash sales, minus cash that went out. */
 export async function expectedCash(tx: Tx | typeof db, shiftId: string) {
-  const [r] = await tx.$queryRaw<{ cash: unknown; sold: unknown; returned: unknown; out: unknown }[]>`
+  const [r] = await tx.$queryRaw<{ cash: unknown; sold: unknown; returned: unknown; out: unknown; paid: unknown }[]>`
     SELECT s."openCash" AS cash,
       (SELECT coalesce(sum(p.amount), 0) FROM "SalePayment" p JOIN "Sale" x ON x.id = p."saleId"
         WHERE x."shiftId" = s.id AND x.status = 'DONE' AND p.kind = 'CASH') AS sold,
       (SELECT coalesce(sum((p->>'amount')::numeric), 0) FROM "SaleReturn" r, jsonb_array_elements(r.payments) p
         WHERE r."shiftId" = s.id AND p->>'kind' = 'CASH') AS returned,
-      (SELECT coalesce(sum(m.amount), 0) FROM "MoneyOut" m WHERE m."shiftId" = s.id AND m."removedAt" IS NULL) AS out
+      (SELECT coalesce(sum(m.amount), 0) FROM "MoneyOut" m WHERE m."shiftId" = s.id AND m."removedAt" IS NULL) AS out,
+      (SELECT coalesce(sum(b.amount), 0) FROM "SupplierPayment" b
+        WHERE b."shiftId" = s.id AND b."removedAt" IS NULL AND b.kind = 'CASH') AS paid
     FROM "Shift" s WHERE s.id = ${shiftId}`;
   const n = (v: unknown) => Number(v ?? 0);
   return {
@@ -57,7 +60,9 @@ export async function expectedCash(tx: Tx | typeof db, shiftId: string) {
     sold: n(r?.sold),
     returned: n(r?.returned),
     out: n(r?.out),
-    expected: roundTo(n(r?.cash) + n(r?.sold) - n(r?.returned) - n(r?.out), 3),
+    /** Cash for suppliers. */
+    paid: n(r?.paid),
+    expected: roundTo(n(r?.cash) + n(r?.sold) - n(r?.returned) - n(r?.out) - n(r?.paid), 3),
   };
 }
 
@@ -95,6 +100,17 @@ export async function closeShift(reg: Register, worker: CurrentUser, data: z.out
   if (closed.first) {
     const diff = Number(closed.shift.difference);
     const money = moneyOf(await getSettings());
+    if (diff)
+      await addAlert({
+        type: "shift_diff",
+        level: diff < 0 ? "danger" : "warn",
+        title: `Cash difference: ${formatMoney(Math.abs(diff), money)} ${diff < 0 ? "too little" : "too much"}`,
+        body: `Shift of ${s.userName}, computer ${reg.letter}. ${worker.name} counted the money.`,
+        link: `/shifts/${s.id}`,
+        branchId: s.branchId,
+        permission: "shifts.view",
+        key: `shift|${s.id}`,
+      });
     await logActivity({
       user: worker,
       action: "shift.close",
