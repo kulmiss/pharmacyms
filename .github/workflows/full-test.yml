@@ -25,6 +25,13 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Build, start the staging copy and test everything
         run: STOP=1 bash scripts/staging/run.sh
+      - name: Show what the browser saw in each failed test
+        if: failure()
+        run: |
+          for f in test-results/*/error-context.md; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; head -c 12000 "$f"; echo; echo "::endgroup::"
+          done
       - name: Save the results
         if: always()
         uses: actions/upload-artifact@v4
