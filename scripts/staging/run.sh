@@ -11,6 +11,7 @@
 #   bash scripts/staging/run.sh             build, start, test, and keep the copy running
 #   STOP=1 bash scripts/staging/run.sh      the same, then stop the copy and delete its data
 #   SKIP_BUILD=1 ...                        use the app image that is already built
+#   ONLY="words" TIMES=10 ...                only the browser tests with these words, each 10 times (a test that fails sometimes)
 #   SKIP_SUITES=1 ...                       only the server checks (fast, about 3 minutes)
 # After it runs you can open the copy in your browser: https://pharmacyms.localhost (password demo1234).
 set -uo pipefail
@@ -118,12 +119,14 @@ if [ -z "${SKIP_SUITES:-}" ]; then
   export DATABASE_URL="$TEST_DATABASE_URL" FAKE_TWILIO_HOST=0.0.0.0 TEST_IGNORE_HTTPS_ERRORS=1
   export TEST_BACKUP_DIR="$PWD/staging-backups" # tests/api/telegram-backup.test.ts writes its test backups here
   export TEST_CONTROL_DIR="$PWD/control" TEST_REAL_BACKUP_BOX=1 # tests/api/system.test.ts: the backup box here is the real one
+  if [ -z "${ONLY:-}" ]; then
   say ""; say "-- 2. All API tests through HTTPS --"
   npx vitest run --config vitest.api.config.mts 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | tee /tmp/staging-api.log | tail -5 # sed: no colors (GitHub adds them)
   if grep -Eq "Tests +[0-9]+ passed" /tmp/staging-api.log && ! grep -Eq "Tests .*failed" /tmp/staging-api.log; then PASS=$((PASS + 1)); say "OK    API tests: $(grep -E '^ +Tests' /tmp/staging-api.log | tr -s ' ')"
   else FAIL=$((FAIL + 1)); say "FAIL  API tests: $(grep -E '^ +Tests' /tmp/staging-api.log | tr -s ' ')"; grep -E "FAIL|✗|×" /tmp/staging-api.log | head -20 | tee -a "$RESULTS"; fi
+  fi
   say ""; say "-- 3. All browser tests through HTTPS (computer, phone, small phone, tablet) --"
-  npx playwright test --trace off --reporter=line 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | tee /tmp/staging-e2e.log | tail -5
+  npx playwright test --trace off --reporter=line ${ONLY:+-g "$ONLY" --retries=0 --repeat-each="${TIMES:-1}"} 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | tee /tmp/staging-e2e.log | tail -5
   if grep -Eq "[0-9]+ passed" /tmp/staging-e2e.log && ! grep -Eq "[0-9]+ failed" /tmp/staging-e2e.log; then PASS=$((PASS + 1)); say "OK    Browser tests: $(grep -E '[0-9]+ passed' /tmp/staging-e2e.log | tail -1 | tr -s ' ')"
   else FAIL=$((FAIL + 1)); say "FAIL  Browser tests"; grep -E "failed|✘|\) \[" /tmp/staging-e2e.log | head -20 | tee -a "$RESULTS"; fi
 fi
