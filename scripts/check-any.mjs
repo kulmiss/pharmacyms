@@ -1,10 +1,15 @@
 // Stops new "any" types. "any" turns off the type check for a value, so mistakes are not found.
 // Use a real type instead. If there is truly no other way, put "// any-ok: <reason>" on the line before.
+// New files that are not in git yet count too, so a mistake is found here and not first on GitHub.
 // Run: npm run check:any (GitHub runs it on every change).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const files = execFileSync("git", ["ls-files", "*.ts", "*.tsx", "*.mts", "*.cts"], { encoding: "utf8" })
+const files = execFileSync(
+  "git",
+  ["ls-files", "--cached", "--others", "--exclude-standard", "*.ts", "*.tsx", "*.mts", "*.cts"],
+  { encoding: "utf8" },
+)
   .split("\n")
   .filter((f) => f && !f.endsWith(".d.ts"));
 

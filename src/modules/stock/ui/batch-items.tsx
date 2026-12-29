@@ -24,16 +24,16 @@ export type Item = {
 export function readItems(items: Item[]): { batchId: string; qty: number; cost: number | null }[] | string {
   const out = [];
   for (const i of items) {
-    let any = false;
+    let typed = false;
     for (const b of i.batches) {
       const n = readQty(i.qty[b.id] ?? {}, i.product.units);
       if (Number.isNaN(n)) return `${fullName(i.product)}: please type whole numbers.`;
       if (!n) continue;
       if (n > b.qty) return `${fullName(i.product)}: there are only ${formatStock(b.qty, i.product.units)}.`;
-      any = true;
+      typed = true;
       out.push({ batchId: b.id, qty: n, cost: b.cost });
     }
-    if (!any) return `${fullName(i.product)}: please type how many.`;
+    if (!typed) return `${fullName(i.product)}: please type how many.`;
   }
   return out;
 }
