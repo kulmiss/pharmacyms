@@ -163,9 +163,9 @@ test("type a search and click the row at once: the page opens, and Back shows th
     await new Promise((ok) => setTimeout(ok, 800));
     await route.continue().catch(() => {});
   });
-  // One list searches on the screen, the other one asks the server.
+  // One list searches on the screen, the other one asks the server. A part is typed already, so the row is on page 1.
   for (const [path, box, text, part] of [
-    ["/buying/suppliers", "Search by name or phone", name, "q-"],
+    [`/buying/suppliers?q-suppliers=${encodeURIComponent(name.slice(0, -1))}`, "Search by name or phone", name, "q-"],
     [`/products?q=${encodeURIComponent(p.name.slice(0, -1))}`, "Search by name, medicine or barcode", p.name, "q="],
   ] as const) {
     await page.goto(path);
