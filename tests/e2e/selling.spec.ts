@@ -341,3 +341,17 @@ test("a manager closes a forgotten shift, and turns a computer off", async ({ br
   await page.reload();
   await expect(page.getByText("This computer is turned off for selling")).toBeVisible();
 });
+
+test("slow internet: a new computer waits for the list of branches", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.owner);
+  let letIn = () => {};
+  const wait = new Promise<void>((ok) => (letIn = ok));
+  await page.route("**/api/v1/branches", async (r) => {
+    await wait;
+    await r.continue();
+  });
+  await page.goto("/sell");
+  await expect(page.getByRole("button", { name: "Start" })).toBeDisabled();
+  letIn();
+  await expect(page.getByRole("button", { name: "Start" })).toBeEnabled();
+});

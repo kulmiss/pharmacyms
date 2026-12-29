@@ -1,6 +1,7 @@
 import { query, route } from "@/lib/api";
 import { can } from "@/lib/auth";
 import { dayKey, moveDay } from "@/lib/dates";
+import { firstSteps } from "@/modules/dashboard/first-steps";
 import { waitingNow } from "@/modules/dashboard/waiting";
 import { salesByDay, salesByPayment, salesByProduct, type Scope, type Sums } from "@/modules/reports/service";
 import { listBranch } from "@/modules/stock/branch";
@@ -20,8 +21,9 @@ export const GET = route({ feature: "dashboard" }, async ({ req, user }) => {
     timeZone: user.timeZone,
   };
   const sees = all || can(user, "sales.sell");
-  const [waits, days, pays, products] = await Promise.all([
+  const [waits, start, days, pays, products] = await Promise.all([
     waitingNow(user, asked),
+    firstSteps(user),
     sees ? salesByDay(scope) : null,
     sees ? salesByPayment({ ...scope, from: today }) : [],
     all ? salesByProduct({ ...scope, from: moveDay(today, -6) }) : [],
@@ -35,6 +37,7 @@ export const GET = route({ feature: "dashboard" }, async ({ req, user }) => {
   });
   return {
     waits,
+    start,
     mine: !all,
     sales: days && {
       today: show(days[DAYS - 1]),

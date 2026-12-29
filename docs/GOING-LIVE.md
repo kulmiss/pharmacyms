@@ -1,26 +1,27 @@
 # Going live (put PharmacyMS on the internet)
 
-Right now PharmacyMS runs on each laptop. To let all branches use **one** system over the internet, you need a few accounts.
-**These accounts are yours.** Claude did not make them. You make them, and you keep the passwords.
+PharmacyMS runs on one server on the internet, and all your computers and phones open it. For that you need a few accounts.
+**These accounts are yours.** You make them, and you keep the passwords.
+
+**Each pharmacy gets its own server, its own database and its own keys.** Never put two pharmacies in one system, and never use a server that already runs another system.
 
 ## What you need
 
 | What | Why | Example companies |
 |---|---|---|
-| A server or hosting | The computer on the internet that runs PharmacyMS | A cloud server (VPS) like DigitalOcean, Hetzner, AWS Lightsail. Or Vercel (see Option B). |
+| A server or hosting | The computer on the internet that runs PharmacyMS | A cloud server (VPS) like DigitalOcean, Hetzner, AWS Lightsail. |
 | A domain | The web address, like `pharmacy.yourcompany.com` | Any domain seller (Namecheap, GoDaddy, Cloudflare...) |
 | Twilio (optional) | SMS for password codes | twilio.com. Type the keys in Settings > SMS. |
-| Cloud file storage (only for Option B) | Keeps photos | Cloudflare R2 or Amazon S3 |
+| Cloud storage | The second copy of your backups, in another place | Cloudflare R2 or Amazon S3 |
 
 Pick a server location **close to the pharmacy** so the system is fast. Test the speed from a branch before you decide.
 
-## Option A (simplest, we suggest this): one cloud server with Docker
+## Make the server
 
-It works the same way as on the laptops, so it is easy.
 Background work (emails, stock alerts, Watchdog) runs by itself. Photos stay on the server.
 
-1. Make a cloud server with **Ubuntu**, 2 CPU and 4 GB memory is enough to start (50 to 200 workers).
-2. In your domain settings, add an **A record**: `pharmacy` -> the server IP address. Do the same for `demo` if you want the demo website online.
+1. Make a cloud server with **Ubuntu**, 2 CPU and 4 GB memory is enough to start for one pharmacy with a few branches.
+2. In your domain settings, add an **A record**: `pharmacy` -> the server IP address. (Do the same for `demo` only if you want the demo website online. A pharmacy does not need it.)
 3. Log in to the server and install Docker: https://docs.docker.com/engine/install/ubuntu/
 4. Get the code and fill the settings:
    ```
@@ -29,7 +30,9 @@ Background work (emails, stock alerts, Watchdog) runs by itself. Photos stay on 
    cp .env.example .env
    nano .env
    ```
-   Fill in: `SUPERADMIN_PHONE`, `SUPERADMIN_PASSWORD` (your own password, 10 letters and numbers or more; the setup refuses the example password `change-me-now`), `DB_PASSWORD` (see "Database password" below), `DOMAIN`, `DEMO_DOMAIN`, `CRON_SECRET` (any long random text), `SETTINGS_KEY` (any long random text, 32 letters or more; never change it), and Twilio if you have it (or type the Twilio keys later in Settings > Messages (Twilio)).
+   (Is the project on GitHub private? Then read "Private project on GitHub" below first.)
+
+   Fill in: `SUPERADMIN_NAME`, `SUPERADMIN_PHONE`, `SUPERADMIN_PASSWORD` (your own password, 10 letters and numbers or more; the setup refuses the example password `change-me-now`), `DB_PASSWORD` (see "Database password" below), `BACKUP_PASSWORD` (see "Password for the backup files" below), `DOMAIN`, `DEMO_DOMAIN`, `CRON_SECRET` (any long random text), `SETTINGS_KEY` (any long random text, 32 letters or more; never change it), and Twilio if you have it (or type the Twilio keys later in Settings > Messages (Twilio)).
 5. Start:
    ```
    docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
@@ -102,6 +105,8 @@ Then run the start command again (`start.bat`, or the `docker compose ... up -d 
 - To put back a copy from the second place: download the files into the `backups` folder on the server, then follow "Put a backup back" below.
 
 **Put a backup back (restore):**
+The backup first goes into a new database. It takes the place of the old one only when everything is in. A broken file changes nothing.
+
 1. Look at the file names: `ls backups`
 2. Stop the app: `docker compose stop app demo`
 3. Put the copy back (use your file names):
@@ -116,16 +121,40 @@ Practice this once before you go live (for example on the demo database: `pharma
 - You can change it at any time, also when the database already has data: change `DB_PASSWORD` in `.env` and run the start command again. The database gets the new password by itself. Nothing is lost.
 - If you lose it: just type a new one in `.env` and start again.
 
-## Option B: Vercel + managed database
+## Private project on GitHub
 
-Possible, but more setup. Vercel does not keep files and does not run things all the time, so:
+When the project on GitHub is private, a server can only get new versions with its own key. Without the key the page
+**Update and backup** says that GitHub did not give the new version. The pharmacy keeps working, but it gets no updates.
 
-1. Make a managed **PostgreSQL** database (Neon, Supabase, AWS RDS...). Copy its address into `DATABASE_URL`.
-2. Make **cloud file storage** (Cloudflare R2 or Amazon S3). Set `STORAGE="s3"` and the `S3_...` values.
-3. Import the GitHub project in Vercel. Add all `.env` values in Vercel "Environment Variables". Set `APP_URL` to your domain with `https://`, and set `TRUST_PROXY="true"` (Vercel sits in front of the app, like Caddy).
-4. Build command: `npx prisma migrate deploy && npx tsx prisma/seed.ts && npm run build`.
-5. Background work: make a **cron job** that calls `https://your-domain/api/v1/cron` every 5 minutes with the header `Authorization: Bearer <CRON_SECRET>`. (Vercel Cron can do this on paid plans. A free outside cron service also works.)
-6. The demo website needs a **second** Vercel project with its own database and `DEMO_MODE="true"`.
+**The server runs already.** Do this *before* you make the project private:
+
+1. In the `pharmacyms` folder on the server, run `bash update-helper.sh key`. It shows a line that starts with `ssh-ed25519`.
+2. Open the address that it shows. Put the line in the box **Key**. Do **not** tick "Allow write access". Press **Add key**.
+3. Run `bash update-helper.sh key` again. It must say **"The key works"**.
+4. Now make the project private: on GitHub, **Settings > General > Danger Zone > Change visibility**.
+5. On the page **Update and backup**, press **Look for a new version**. There must be no error.
+
+**A new server, and the project is private already:**
+
+```
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/pharmacyms && cat ~/.ssh/pharmacyms.pub
+```
+
+Add that line on GitHub (the project > **Settings > Deploy keys > Add deploy key**, without write access). Then:
+
+```
+GIT_SSH_COMMAND="ssh -i ~/.ssh/pharmacyms" git clone git@github.com:kulmiss/pharmacyms.git
+cd pharmacyms && bash update-helper.sh key
+```
+
+- Each server has its own key. The key can only read, and only this one project.
+- A server is stolen or sold? Delete its key on GitHub. It can not get the code any more.
+- GitHub gives a private project only some free test minutes each month. One check of a change uses about 26 minutes.
+  See **Settings > Billing** on GitHub.
+
+**Before you sell to another pharmacy:** today every server gets the *full code*, and builds the program from it. That is
+fine for your own pharmacy. A customer with their own server could read and copy the code. So keep the servers of
+customers in your own account, or first let a developer change the update, so that it sends only the finished program.
 
 ## HTTPS is required
 
@@ -144,27 +173,42 @@ The owner, the super admin and every worker whose role **sees all branches** log
 - 5 wrong codes lock the account for 1 hour, the same as wrong passwords. The super admin can change both numbers in Settings > Login safety.
 - The demo website does not ask for the code.
 
-## Before you open it to all branches (checklist)
+## The first day (checklist)
 
-- [ ] `DB_PASSWORD` is set in `.env` (not `postgres`).
-- [ ] The second backup copy is set up (cloud or folder), and the files show up there.
-- [ ] Log in as super admin. Set up the authenticator app and save the backup codes. Change the password.
-- [ ] Settings: company name, logo, color, rules, message texts.
-- [ ] The setup page, and all branches (with their place on the map).
-- [ ] Settings, with a local expert: tax, the words on the receipt, medicine that needs a doctor's paper, expired medicine.
-- [ ] Products, units and prices (with Excel, if there are many), and the first stock with batches and expiry dates.
+**The server**
+- [ ] `DB_PASSWORD` and `BACKUP_PASSWORD` are set in `.env`. The backup password is on paper, in a safe place.
+- [ ] The firewall is on (see "Make the server safe").
+- [ ] The second backup copy is set up, and the files show up there.
+- [ ] `last-backup.json` in the folder `backups` says `"ok":true`, `"locked":true` and `"copy":"ok"`.
+- [ ] You put one backup back as a test (see "Put a backup back").
+- [ ] The update helper runs: `bash update-helper.sh install`. A private project has its key.
+
+**The settings**
+- [ ] Log in as super admin. Set up the authenticator app and save the backup codes on paper.
+- [ ] Fill in the setup page: name, country, money and the first branch.
+- [ ] Settings, together with a local expert: tax, the words on the receipt, medicine that needs a doctor's paper, expired medicine. We suggest: **do not sell expired medicine**.
 - [ ] The names of your mobile money services and banks.
-- [ ] Each computer at the counter: open Sell one time, and pick the branch. It gets its own letter.
-- [ ] Roles and workers. Give each worker their own account.
 - [ ] Feature Switches: turn OFF what you do not use yet.
-- [ ] Twilio: send a test message from the Messages page.
-- [ ] Print a test receipt on the real printer.
-- [ ] Do one full test sale. Then cancel it.
-- [ ] Turn off the internet at the counter and sell one thing. Turn it on again: the sale must come in by itself.
-- [ ] Phone alerts: set up Telegram and the outside checker, then press **Send a test alert** on the Watchdog page. See [ALERTS.md](ALERTS.md).
 - [ ] Emails: fill in Settings > Email, press **Send a test**, then type the addresses of the people. See [EMAIL.md](EMAIL.md).
-- [ ] Check that the daily backup files (database and photos) appear in `backups`, and that `last-backup.json` says `"ok":true`.
-- [ ] Practice one restore (see "Put a backup back").
+- [ ] SMS for password codes (optional): type the Twilio keys and send a test.
+- [ ] Phone alerts (optional): set up Telegram and the outside checker, then press **Send a test alert** on the Watchdog page. See [ALERTS.md](ALERTS.md).
+
+**Products and people**
+- [ ] Products, units and prices (with Excel, if there are many). Check ten of them by hand: how many pills are in a strip, how many strips are in a box, and each price.
+- [ ] The first stock, with batches and expiry dates.
+- [ ] Workers and roles. Each worker has their own account. Nobody shares a password.
+
+**The counter**
+- [ ] Each computer: Chrome or Edge, its own Windows password, and not a private window. Open **Sell** one time and pick the branch. It gets its own letter.
+- [ ] Print a test receipt on the real printer.
+- [ ] Do one full test sale. Look at the stock. Then cancel the sale, and look at the stock again.
+- [ ] Turn off the internet at the counter and sell one thing. Turn it on again: the sale must come in by itself.
+- [ ] Close the shift: count the cash, and see that the difference is 0.
+
+**The first two weeks**
+- [ ] Keep your old way (paper or Excel) next to the system for some days, and compare the money each evening.
+- [ ] Count the stock of 20 products each week, and compare.
+- [ ] Look at the Watchdog page each morning.
 
 ## Full test on a safe copy first (staging)
 
@@ -179,4 +223,4 @@ bash scripts/staging/run.sh        # about 10 minutes: builds, starts the copy, 
 It prints OK or FAIL for each check and saves the result in `staging-backups/results.txt`.
 The copy keeps running, so you can try it: open https://pharmacyms.localhost (all passwords: demo1234).
 Messages, Telegram alerts and emails go to a fake server, so nobody gets a real SMS or email.
-GitHub also runs this full test by itself for every change ("Full test" in the Actions tab).
+GitHub runs this full test for every pull request. You can also start it by hand: **Actions > Full test > Run workflow**.

@@ -9,7 +9,7 @@ import { setupComputer } from "../engine";
 
 /** The first sale on this computer. */
 export function SetupComputer() {
-  const { branchId, box } = useWorkBranch();
+  const { branchId, box } = useWorkBranch(); // "" = the list of branches is not here yet (slow internet)
   const once = useFormKey();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,7 @@ export function SetupComputer() {
       <Field label="Name of this computer (you can leave it empty)">
         <Input maxLength={60} placeholder="Counter 1" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Button size="lg" className="w-full" loading={busy} type="submit">
+      <Button size="lg" className="w-full" loading={busy} disabled={!branchId} type="submit">
         Start
       </Button>
     </form>

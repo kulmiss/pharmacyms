@@ -18,6 +18,9 @@ server. A small **helper** program on the server does the update. Turn it on one
 The helper starts by itself when the computer starts. `bash update-helper.sh status` shows if it runs, and
 `bash update-helper.sh remove` takes it away.
 
+**Is your GitHub project private?** The server then needs its own key: `bash update-helper.sh key`. See "Private project
+on GitHub" in [GOING-LIVE.md](GOING-LIVE.md).
+
 **Windows:** the `pharmacyms` folder must be inside Ubuntu (WSL). If the command says that systemd is missing, it shows
 3 easy steps to turn it on.
 
@@ -97,7 +100,7 @@ Then turn the old system off: two systems with the same keys send every message 
 bash code/restore-everything.sh --practice --to ~/pharmacyms-practice
 ```
 
-This copy opens at http://localhost:3000. It has no keys for messages, so no customer gets an SMS from it.
+This copy opens at http://localhost:3000. It has no keys for messages, so nobody gets an SMS from it.
 To remove it: `cd ~/pharmacyms-practice && docker compose down -v`, and delete the folder.
 
 ## For the developer

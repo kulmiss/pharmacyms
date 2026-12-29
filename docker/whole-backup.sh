@@ -34,7 +34,7 @@ Made on:  $(date -u '+%Y-%m-%d %H:%M') (UTC time)
 Version:  ${VERSION:-not known}
 Photos:   $([ "$WITH_PHOTOS" = yes ] && echo "inside this file" || echo "NOT inside this file")
 
-KEEP THIS FILE SAFE. It has all customers, all money and all secret keys.
+KEEP THIS FILE SAFE. It has all sales, all money and all secret keys.
 A person with this file AND its password can read everything.
 
 What is inside

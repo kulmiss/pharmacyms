@@ -25,7 +25,7 @@ export default function ReceivePage() {
   );
 }
 
-/** ?order= : the products of this order that did not come yet are in the list already. */
+/** ?first=1 : the first stock. ?order= : the products of this order that did not come yet are in the list already. */
 function Receive() {
   const orderId = useSearchParams().get("order");
   const { can } = useApp();
@@ -85,7 +85,8 @@ function Form({ order }: { order?: Order }) {
   const { branchId, box } = useWorkBranch();
   const { on } = useApp();
   const router = useRouter();
-  const [first, setFirst] = useState(false);
+  const asked = useSearchParams().get("first") === "1"; // the link on Home of a new pharmacy
+  const [first, setFirst] = useState(asked && !order);
   const [f, setF] = useState({ supplierId: order?.order.supplierId ?? "", billNo: "", dueDate: "" });
   const [start] = useState(() => (order ? openLines(order) : []));
   const buying = on("buying") && !first;

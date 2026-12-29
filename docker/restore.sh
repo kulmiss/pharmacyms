@@ -39,8 +39,17 @@ esac
 echo "Checking the backup file..."
 pg_restore --list "$DUMP_FILE" > /dev/null
 echo "Putting $DUMP back into the database $DB ..."
-psql -h "$DB_HOST" -U postgres -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$DB\" WITH (FORCE);" -c "CREATE DATABASE \"$DB\";"
-pg_restore -h "$DB_HOST" -U postgres -d "$DB" --no-owner --exit-on-error "$DUMP_FILE"
+# First into a new, empty database next to the old one. Only when everything is in, it takes the place of the old one.
+# So a broken backup file never costs you the data that you still have.
+NEW="${DB}_coming_back"
+sql() { psql -q -h "$DB_HOST" -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+sql -c "DROP DATABASE IF EXISTS \"$NEW\" WITH (FORCE);" -c "CREATE DATABASE \"$NEW\";"
+if ! pg_restore -h "$DB_HOST" -U postgres -d "$NEW" --no-owner --exit-on-error "$DUMP_FILE"; then
+  sql -c "DROP DATABASE IF EXISTS \"$NEW\" WITH (FORCE);"
+  echo "STOPPED: this backup file is broken. The database $DB was not changed. Try an older file."
+  exit 1
+fi
+sql -c "DROP DATABASE IF EXISTS \"$DB\" WITH (FORCE);" -c "ALTER DATABASE \"$NEW\" RENAME TO \"$DB\";"
 if [ -n "$PHOTOS" ]; then
   case "$PHOTOS" in *uploads-demo*) TO="${UPLOADS_DEMO_DIR:-/uploads-demo}";; *) TO="${UPLOADS_DIR:-/uploads}";; esac
   echo "Putting the photos back into $TO ..."

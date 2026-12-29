@@ -17,7 +17,7 @@
 # worked and was sent. So if backups stop working for a long time, the last good copies stay there.
 # The result is written to last-backup.json too ("copy"), so the app warns the owner if it stops working.
 #
-# PASSWORD LOCK (BACKUP_PASSWORD in .env). The files hold customer names and phone numbers.
+# PASSWORD LOCK (BACKUP_PASSWORD in .env). The files hold all sales, all money and the workers.
 # With a password, every file is locked (encrypted with gpg, AES-256) and gets ".gpg" at the end of its name.
 # Nobody can read a locked file without the password. restore.sh opens it with the same password.
 # IMPORTANT: if the password is lost, the locked files can never be opened. Write it on paper.

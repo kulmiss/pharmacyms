@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { runDue } from "@/modules/jobs";
 
-// For hosting without long-running servers (for example Vercel Cron).
+// For hosting without long-running servers (an outside clock calls this address).
 // Call with header: Authorization: Bearer <CRON_SECRET>. Add ?force=1 to run every job now (used by tests).
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;

@@ -279,7 +279,7 @@ describe("Excel", () => {
     expect((await send(owner, lines)).data.check).toMatchObject({ change: 1, fresh: 0 });
     // Without the tick: nothing to do.
     expect((await send(owner, lines, "?save=1")).status).toBe(400);
-    expect((await send(owner, lines, "?save=1&change=1")).data.saved.change).toBe(1);
+    expect((await send(owner, lines, "?save=1&change=1")).data).toEqual({ saved: { fresh: 0, change: 1 } });
     const p = await byName("X3");
     expect(p).toMatchObject({ shelf: "A9", generic: "Test" });
     expect(p.units.map((u) => Number(u.price))).toEqual([55, 6]);

@@ -5,6 +5,7 @@ import { connect, createServer, type Server, type Socket } from "net";
 import type { BrowserContext } from "@playwright/test";
 
 const system = new URL(process.env.TEST_BASE_URL ?? "http://localhost:3100");
+const systemPort = Number(system.port) || (system.protocol === "https:" ? 443 : 80);
 
 export class Line {
   url = "";
@@ -14,7 +15,7 @@ export class Line {
 
   async open() {
     this.server = createServer((from) => {
-      const to = connect(Number(system.port) || 80, system.hostname);
+      const to = connect(systemPort, system.hostname);
       for (const s of [from, to]) {
         this.sockets.add(s);
         s.on("error", () => {});
@@ -28,7 +29,8 @@ export class Line {
     });
     await new Promise<void>((ok, bad) => this.server!.once("error", bad).listen(this.port, "localhost", ok));
     this.port = (this.server.address() as { port: number }).port;
-    this.url = `http://localhost:${this.port}`;
+    // The same name as the system: its certificate and Caddy (staging copy) know only that name.
+    this.url = `${system.protocol}//${system.hostname}:${this.port}`;
     return this;
   }
 

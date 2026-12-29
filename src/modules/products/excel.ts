@@ -1,5 +1,6 @@
 // Products from and to Excel. The same columns are used for the empty form, for the export and for the import.
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import { Readable } from "stream";
 import { ApiError, fail } from "@/lib/api";
 import { breathe } from "@/lib/lines";
@@ -217,22 +218,82 @@ function cellText(v: ExcelJS.CellValue): string {
   return String(v);
 }
 
+const MAX_UNPACKED = 150 * 1024 * 1024;
+const TOO_BIG = "This Excel file is too big. Please make smaller files.";
+
+/** Text in pieces of one size, so a long file does not fill the memory. */
+function* pieces(text: string) {
+  for (let i = 0; i < text.length; i += 65_536) yield text.slice(i, i + 65_536);
+}
+
+/** The steps inside the library's reader. It has them, but not in its types (exceljs 4.4). */
+type Steps = {
+  parse: () => AsyncGenerator;
+  _parseWorkbook: (part: Readable) => Promise<void>;
+  _parseStyles: (part: Readable) => Promise<void>;
+  _parseSharedStrings: (part: Readable) => AsyncGenerator;
+  _parseWorksheet: (part: Iterable<string>, no: string) => Generator;
+};
+
+/**
+ * Opens the first page of an Excel file.
+ * The file is a zip, and its parts can come in any order. The library reads them in the order of the file: in some
+ * orders it crashes, or loses the texts and the dates. So we open the zip, and give it the parts in the right order.
+ */
+async function openFile(data: Buffer) {
+  const zip = await JSZip.loadAsync(data as unknown as Uint8Array);
+  let size = 0;
+  const read = async (name: string) => {
+    const file = zip.file(name);
+    if (!file) return "";
+    const chunks: Buffer[] = [];
+    // The sizes that stand in the file can be a lie. So it stops when it really gets too big.
+    // ("wrap": the zip library gives an old kind of stream.)
+    for await (const c of new Readable().wrap(file.nodeStream())) {
+      if ((size += c.length) > MAX_UNPACKED) fail(400, TOO_BIG);
+      chunks.push(c as Buffer);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  };
+  const book = await read("xl/workbook.xml");
+  const links = await read("xl/_rels/workbook.xml.rels");
+  // The first page is the first one in the list of the book. Its file can have any number.
+  const id = /<(?:\w+:)?sheet\s[^>]*?\w+:id="([^"]+)"/.exec(book)?.[1];
+  const link = links.match(/<(?:\w+:)?Relationship\s[^>]*>/g)?.find((x) => x.includes(` Id="${id}"`));
+  const target = / Target="\/?(?:xl\/)?([^"]+)"/.exec(link ?? "")?.[1];
+  const page =
+    target && zip.file(`xl/${target}`)
+      ? `xl/${target}`
+      : Object.keys(zip.files).find((n) => /^xl\/worksheets\/[^/]+\.xml$/.test(n));
+  if (!page || !book) throw new Error("no page in the file");
+  const [styles, texts, lines] = [await read("xl/styles.xml"), await read("xl/sharedStrings.xml"), await read(page)];
+
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from([]), {
+    sharedStrings: "cache",
+    hyperlinks: "ignore",
+    styles: "cache",
+    worksheets: "emit",
+    entries: "emit",
+  });
+  const steps = reader as unknown as Steps;
+  steps.parse = async function* () {
+    await steps._parseWorkbook(Readable.from(pieces(book)));
+    if (styles) await steps._parseStyles(Readable.from(pieces(styles)));
+    if (texts) yield* steps._parseSharedStrings(Readable.from(pieces(texts)));
+    yield* steps._parseWorksheet(pieces(lines), "1");
+  };
+  return reader;
+}
+
 /** All lines of the first page of the file: { "column name": text }, with the number of the line in Excel. */
 export async function readSheet(data: Buffer): Promise<{ row: number; cells: Map<string, string> }[]> {
   if (data.subarray(0, 2).toString("latin1") !== "PK")
     fail(400, "This is not an Excel file. Please save it as Excel (.xlsx) and try again.");
-  if (unpackedSize(data) > 150 * 1024 * 1024) fail(400, "This Excel file is too big. Please make smaller files.");
+  if (unpackedSize(data) > MAX_UNPACKED) fail(400, TOO_BIG);
   const out: { row: number; cells: Map<string, string> }[] = [];
   let names: string[] = [];
   try {
-    const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from([data]), {
-      sharedStrings: "cache",
-      hyperlinks: "ignore",
-      styles: "cache",
-      worksheets: "emit",
-      entries: "emit",
-    });
-    for await (const sheet of reader) {
+    for await (const sheet of await openFile(data)) {
       let n = 0;
       for await (const row of sheet) {
         const texts = ((row.values ?? []) as ExcelJS.CellValue[]).map((v) => cellText(v).trim());
@@ -245,7 +306,6 @@ export async function readSheet(data: Buffer): Promise<{ row: number; cells: Map
         if (out.length >= MAX_ROWS) fail(400, `This file has more than ${MAX_ROWS} lines. Please make smaller files.`);
         out.push({ row: row.number, cells: new Map(names.map((name, i) => [name, (texts[i] ?? "").slice(0, 1000)])) });
       }
-      break; // only the first page
     }
   } catch (e) {
     if (e instanceof ApiError) throw e;

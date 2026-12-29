@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { CheckCircle2, ChevronRight } from "lucide-react";
+import { CheckCircle2, ChevronRight, Circle } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { BranchFilter } from "@/components/branch-pick";
 import { useCanOpen } from "@/components/can-open";
@@ -34,7 +34,10 @@ export function Today() {
         <BranchFilter value={branchId} onChange={setBranch} />
       </div>
       <OldRows on={loading} className="space-y-4">
-        <Waits waits={data.waits} canOpen={canOpen} link={branchId ? `branch=${branchId}` : ""} />
+        {data.start && <Start steps={data.start.filter((x) => canOpen(x.link))} />}
+        {(!data.start || data.waits.length > 0) && (
+          <Waits waits={data.waits} canOpen={canOpen} link={branchId ? `branch=${branchId}` : ""} />
+        )}
         {s && (
           <>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -107,6 +110,40 @@ function Lines({ rows }: { rows: { key: string; name: string; sub?: string; valu
         </li>
       ))}
     </ul>
+  );
+}
+
+function Start({ steps }: { steps: NonNullable<Data["start"]> }) {
+  return (
+    <section className="card overflow-hidden" data-testid="start">
+      <h2 className="border-b border-slate-100 px-4 py-3 font-semibold dark:border-slate-800">
+        First steps for your new pharmacy
+      </h2>
+      <ol className="divide-y divide-slate-100 dark:divide-slate-800">
+        {steps.map((x) => (
+          <li key={x.key}>
+            <Link
+              href={x.link}
+              className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+            >
+              {x.done ? (
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+              ) : (
+                <Circle className="h-5 w-5 shrink-0 text-slate-400" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">
+                  {x.label}
+                  {x.done && <span className="ml-2 font-normal text-slate-500">Done</span>}
+                </span>
+                <span className="block text-sm text-slate-500">{x.help}</span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

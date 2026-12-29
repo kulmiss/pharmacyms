@@ -25,7 +25,9 @@ beforeAll(async () => {
       res.end(JSON.stringify({ ok: true, result: {} }));
     });
   });
-  await new Promise<void>((ok, bad) => telegram.once("error", bad).listen(4010, "127.0.0.1", ok));
+  await new Promise<void>((ok, bad) =>
+    telegram.once("error", bad).listen(4010, process.env.FAKE_TWILIO_HOST ?? "127.0.0.1", ok),
+  );
 });
 afterAll(async () => {
   await call(owner, "PATCH", "/settings", { dailySummary: { on: false, hour: 20 } });

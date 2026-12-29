@@ -53,7 +53,7 @@ set_env() { # set_env NAME VALUE : the last line with a name counts, so the old 
   cat .env.new > .env; rm -f .env.new
 }
 if [ -n "$PRACTICE" ]; then
-  # Only a copy: it opens on this computer. All keys for messages are taken out, so no customer gets a message
+  # Only a copy: it opens on this computer. All keys for messages are taken out, so nobody gets a message
   # from it. The keys that were typed in Settings can not be opened either, because SETTINGS_KEY is a new one.
   # And it does not write into the real second backup place.
   set_env APP_URL "http://localhost:3000"; set_env TRUST_PROXY "false"
@@ -96,6 +96,7 @@ for _ in $(seq 1 300); do
     if [ -z "$PRACTICE" ]; then
       echo "- Turn the OLD system off. Two systems with the same keys send every message two times."
       echo "- For the button \"Update now\", run one time:  cd $TO && bash update-helper.sh install"
+      [ -z "$(git config core.sshCommand 2> /dev/null)" ] || echo "- This new computer needs its own key for your private GitHub project:  cd $TO && bash update-helper.sh key"
     fi
     echo "- The opened backup in $BACKUP holds all data and keys. Delete it when all is good."
     exit 0

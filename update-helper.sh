@@ -8,6 +8,7 @@
 # Do this one time, in the pharmacyms folder (on the server, or in Ubuntu on Windows):
 #   bash update-helper.sh install     starts the helper now, and each time the computer starts
 #   bash update-helper.sh status      does it run?
+#   bash update-helper.sh key         only when your GitHub project is private: gives this server its own key to read it
 #   bash update-helper.sh remove      takes it away. The button then says that the helper is missing.
 { # The whole file is in { }: an update changes this file while it runs.
 set -uo pipefail
@@ -64,13 +65,39 @@ UNIT_TEXT
     root systemctl daemon-reload && root systemctl enable --quiet "$NAME" && root systemctl restart "$NAME" || exit 1
     echo "The helper runs. The button \"Update now\" works in a few seconds."
     exit 0;;
+  key)
+    # A private project on GitHub can only be read with a key. This key is only for this server, it can only read, and
+    # only this one project. You can take it away on GitHub at any time.
+    WHO="$(stat -c %U .)"
+    as_owner() { if [ "$(id -un)" = "$WHO" ]; then "$@"; elif [ "$(id -u)" = 0 ]; then runuser -u "$WHO" -- "$@"; else sudo -u "$WHO" "$@"; fi; }
+    PROJECT="$(as_owner git remote get-url origin | sed -E 's#^(https://([^/@]*@)?github\.com/|(ssh://)?git@github\.com[:/])##; s#\.git/?$##; s#/$##')"
+    [[ "$PROJECT" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "This folder did not come from GitHub, so it needs no key."; exit 1; }
+    command -v ssh-keygen > /dev/null || { echo "Please install ssh first:  sudo apt install openssh-client"; exit 1; }
+    as_owner mkdir -p "$OWN" || exit 1
+    KEY="$HERE/$OWN/github-key"
+    [ -f "$KEY" ] || as_owner ssh-keygen -q -t ed25519 -N "" -C "pharmacyms-update" -f "$KEY" || exit 1
+    # The public key of GitHub itself (https://api.github.com/meta), so nobody else can act as GitHub.
+    echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" | as_owner tee "$KEY.hosts" > /dev/null
+    SSH="ssh -F /dev/null -i '$KEY' -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o UserKnownHostsFile='$KEY.hosts' -o StrictHostKeyChecking=yes"
+    # The old address stays until the key works, so updates never stop in between.
+    if as_owner env GIT_SSH_COMMAND="$SSH" timeout 60 git ls-remote --quiet "git@github.com:$PROJECT.git" HEAD < /dev/null > /dev/null 2>&1; then
+      as_owner git config core.sshCommand "$SSH" && as_owner git remote set-url origin "git@github.com:$PROJECT.git" || exit 1
+      echo "The key works. This server can read $PROJECT, also when it is private."; exit 0
+    fi
+    echo "GitHub does not know the key of this server yet. Do this one time:"
+    echo "  1. Open  https://github.com/$PROJECT/settings/keys/new"
+    echo "  2. Title: the name of this server. Do NOT tick \"Allow write access\"."
+    echo "  3. Put this line into the box \"Key\", and press \"Add key\":"
+    echo; cat "$KEY.pub"; echo
+    echo "  4. Run this command again:  bash update-helper.sh key"
+    exit 1;;
   status)
     systemctl status --no-pager "$NAME"; exit $?;;
   remove)
     root systemctl disable --now "$NAME"; root rm -f "$UNIT"; root systemctl daemon-reload
     rm -f "$OUT/alive"; echo "The helper is removed."; exit 0;;
   run) ;;
-  *) echo "Use: bash update-helper.sh install   (or: status, remove)"; exit 1;;
+  *) echo "Use: bash update-helper.sh install   (or: status, key, remove)"; exit 1;;
 esac
 
 # ---------- The helper itself ----------

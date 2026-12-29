@@ -118,10 +118,12 @@ get_news() {
   timeout 180 git fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 9>&-
 }
 
+# A private project says "not found" to a server without a key. That is not the internet.
+NO_NEWS="GitHub did not give the new version. Is the internet working? A private project also needs a key: bash update-helper.sh key"
 if [ "$DO" = check ]; then
   if get_news; then version_info; echo "Checked."; exit 0; fi
-  version_info "GitHub did not answer. Is the internet working?"
-  echo "GitHub did not answer."; exit 1
+  version_info "$NO_NEWS"
+  echo "$NO_NEWS"; exit 1
 fi
 
 # ---------- Go back ----------
@@ -197,7 +199,7 @@ FROM="$(git rev-parse HEAD 2>/dev/null)" || no check "This folder has no git his
 OLD="$FROM"
 status working check "Getting the newest code..."
 docker info > /dev/null 2>&1 || no check "Docker is not running."
-get_news || { version_info "GitHub did not answer. Is the internet working?"; no check "GitHub did not answer. Is the internet working?"; }
+get_news || { version_info "$NO_NEWS"; no check "$NO_NEWS"; }
 TO="$(git rev-parse "refs/remotes/origin/$BRANCH")"
 if [ -n "$WANT" ]; then
   git merge-base --is-ancestor "$WANT" "$TO" 2>/dev/null || no check "This version is not on GitHub any more. Look for a new version again."

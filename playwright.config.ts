@@ -1,7 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Chrome from a fixed place (PW_CHROMIUM_PATH), only for the Chrome-engine projects.
-const chrome = process.env.PW_CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH } } : {};
+// Only for the Chrome-engine projects: Chrome from a fixed place (PW_CHROMIUM_PATH), and the test certificate of the
+// staging copy. "ignoreHTTPSErrors" alone is not enough: Chrome then still refuses to keep the page for "no internet".
+const chrome = {
+  launchOptions: {
+    ...(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {}),
+    args: process.env.TEST_IGNORE_HTTPS_ERRORS ? ["--ignore-certificate-errors"] : [],
+  },
+};
 
 // Browser tests for the most important flows. They run against the TEST app (scripts/test-server.sh).
 export default defineConfig({

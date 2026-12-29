@@ -452,3 +452,20 @@ describe("the first stock from Excel", () => {
     expect((await send(owner, Buffer.from("no excel"), `branchId=${b.id}`)).status).toBe(400);
   });
 });
+
+describe("a pharmacy with one branch", () => {
+  it("the owner does not have to pick it; with two branches the owner does", async () => {
+    const p = await product();
+    const send = () => receive(owner, [line(p.id)]);
+    expect((await send()).status).toBe(400);
+    const others = await testDb.branch.findMany({ where: { active: true, id: { not: main } }, select: { id: true } });
+    const ids = { where: { id: { in: others.map((b) => b.id) } } };
+    await testDb.branch.updateMany({ ...ids, data: { active: false } });
+    try {
+      expect((await send()).status).toBe(200);
+    } finally {
+      await testDb.branch.updateMany({ ...ids, data: { active: true } });
+    }
+    expect((await batches(p.id)).map((b) => b.branchId)).toEqual([main]);
+  });
+});
