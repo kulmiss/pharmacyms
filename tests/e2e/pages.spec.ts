@@ -1,0 +1,40 @@
+import { NAV } from "../../src/components/nav";
+import { test, expect } from "./fixtures";
+import { loginAs, noSideScroll, PHONES } from "./helpers";
+
+// Every page of the menu opens for every kind of worker: no error, and nothing is wider than the screen.
+for (const who of ["superAdmin", "owner", "manager", "pharmacist", "cashier", "stock", "accountant"] as const)
+  test(`${who}: every page of the menu opens @phone`, async ({ browser, contextOptions }) => {
+    test.setTimeout(180_000);
+    const page = await loginAs(browser, PHONES[who], contextOptions);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
+    page.on("response", (r) => r.status() >= 500 && errors.push(`${r.url()}: ${r.status()}`));
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: /^Hello/ })).toBeVisible();
+    const all = NAV.flatMap((g) => g.items.map((i) => i.href));
+    // The links that this worker has on the page (side menu, or the buttons on Home on a phone).
+    const mine = await page.evaluate(() =>
+      [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")!),
+    );
+    const open = all.filter((h) => mine.includes(h));
+    expect(open.length).toBeGreaterThan(0);
+    for (const href of open) {
+      await page.goto(href);
+      await expect(page.getByRole("heading").first()).toBeVisible();
+      await expect(page.locator(".animate-pulse")).toHaveCount(0);
+      await noSideScroll(page);
+    }
+    expect(errors).toEqual([]);
+  });
+
+test("a cashier who types the address of a page of the owner sees no settings", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.cashier);
+  for (const path of ["/settings", "/roles", "/workers", "/system"]) {
+    await page.goto(path);
+    await expect(page.getByRole("button", { name: /^(Save|Add worker|Make a role|Update now)$/ })).toHaveCount(0);
+    await expect(
+      page.getByText(/not allowed|no permission|may not|cannot open|can not open|not for you/i).first(),
+    ).toBeVisible();
+  }
+});

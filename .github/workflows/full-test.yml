@@ -1,0 +1,47 @@
+# Full test on a safe copy of the real server setup (staging): the real Docker image, database,
+# Caddy (HTTPS) and backup box. Then server checks, all API tests and all browser tests through HTTPS.
+# See scripts/staging/run.sh. Messages and Telegram go to a fake server.
+name: Full test (staging copy)
+on:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: staging-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - run: npx playwright install --with-deps chromium
+      - name: Build, start the staging copy and test everything
+        run: STOP=1 bash scripts/staging/run.sh
+      - name: Save the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-results
+          path: |
+            staging-backups/results.txt
+            test-results/
+
+  update:
+    # The buttons "Update now" and "Make a backup file", with real Docker boxes: a good update, a broken one,
+    # a power cut, and putting a backup file back on an empty system. See scripts/staging/update-test.sh.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: 7-Zip, to open the backup file like a person does
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full
+      - name: Test updates and the backup file
+        run: bash scripts/staging/update-test.sh

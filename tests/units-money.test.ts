@@ -1,0 +1,97 @@
+// Counting in box, strip and pill, and the money of a sale. These are the examples that the owner saw in the plan.
+import { describe, expect, it } from "vitest";
+import { currencyDecimals, formatMoney, roundTo } from "@/lib/money";
+import { taxOfLine, taxPercentFor } from "@/lib/tax";
+import { formatStock, splitUnits, unitCount, unitsProblem } from "@/lib/units";
+
+const PILLS = [
+  { name: "strip", size: 10 },
+  { name: "box", size: 100 },
+  { name: "pill", size: 1 },
+];
+
+describe("box, strip, pill", () => {
+  it("shows the stock in words", () => {
+    expect(formatStock(345, PILLS)).toBe("3 boxes, 4 strips, 5 pills");
+    expect(formatStock(345 - 24, PILLS)).toBe("3 boxes, 2 strips, 1 pill");
+    expect(formatStock(300, PILLS)).toBe("3 boxes");
+    expect(formatStock(0, PILLS)).toBe("0 pills");
+    expect(formatStock(-24, PILLS)).toBe("minus 2 strips, 4 pills");
+    expect(formatStock(5, [{ name: "bottle", size: 1 }])).toBe("5 bottles");
+  });
+  it("the parts always make the same number again", () => {
+    for (let n = 0; n < 1000; n++) expect(splitUnits(n, PILLS).reduce((sum, p) => sum + p.n * p.unit.size, 0)).toBe(n);
+  });
+  it("writes one and many", () => {
+    expect(
+      ["box", "Box", "strip", "brush", "patch", "baby", "tray", "pills", "ml", "PCS"].map((n) => unitCount(2, n)),
+    ).toEqual([
+      "2 boxes",
+      "2 Boxes",
+      "2 strips",
+      "2 brushes",
+      "2 patches",
+      "2 babies",
+      "2 trays",
+      "2 pills",
+      "2 ml",
+      "2 PCS",
+    ]);
+    expect(unitCount(1, "box")).toBe("1 box");
+  });
+  it("finds units that are not possible", () => {
+    expect(unitsProblem(PILLS)).toBeNull();
+    expect(unitsProblem([{ name: "piece", size: 1 }])).toBeNull();
+    expect(unitsProblem([])).toContain("at least one");
+    expect(unitsProblem([{ name: "box", size: 10 }])).toContain("smallest");
+    expect(unitsProblem([...PILLS, { name: "Pill", size: 5 }])).toContain("same name");
+    expect(unitsProblem([...PILLS, { name: "sheet", size: 10 }])).toContain("same number");
+    expect(unitsProblem([...PILLS, { name: "sheet", size: 25 }])).toContain("whole number of");
+    expect(unitsProblem([{ name: "pill", size: 1.5 }])).toContain("whole number");
+  });
+});
+
+describe("the money of the example sale: 2 strips and 4 pills", () => {
+  const price = 2 * 11 + 4 * 1.2;
+  const cost = roundTo((60 / 100) * 24, 2);
+  it("is 26.80, and costs 14.40", () => {
+    expect(roundTo(price, 2)).toBe(26.8);
+    expect(cost).toBe(14.4);
+  });
+  it("tax inside: 3.50 is tax, the customer pays 26.80, the profit is 8.90", () => {
+    const t = taxOfLine(price, 15, true, 2);
+    expect(t).toEqual({ net: 23.3, tax: 3.5, total: 26.8 });
+    expect(roundTo(t.net - cost, 2)).toBe(8.9);
+  });
+  it("tax added: 4.02 is tax, the customer pays 30.82, the profit is 12.40", () => {
+    const t = taxOfLine(price, 15, false, 2);
+    expect(t).toEqual({ net: 26.8, tax: 4.02, total: 30.82 });
+    expect(roundTo(t.net - cost, 2)).toBe(12.4);
+  });
+  it("tax off, or a product with no tax", () => {
+    expect(taxOfLine(price, 0, true, 2)).toEqual({ net: 26.8, tax: 0, total: 26.8 });
+    expect(taxPercentFor({ on: false, percent: 15 }, 5)).toBe(0);
+    expect(taxPercentFor({ on: true, percent: 15 }, null)).toBe(15);
+    expect(taxPercentFor({ on: true, percent: 15 }, 0)).toBe(0);
+  });
+});
+
+describe("other kinds of money", () => {
+  it("knows how many numbers are after the dot", () => {
+    expect(["KES", "UGX", "KWD", "USD", "nope"].map(currencyDecimals)).toEqual([2, 0, 3, 2, 2]);
+  });
+  it("rounds and shows them", () => {
+    expect(formatMoney(1250.5, { currency: "KES", decimals: 2 })).toBe("1,250.50 KES");
+    expect(formatMoney(1250.5, { currency: "UGX", decimals: 0 })).toBe("1,251 UGX");
+    expect(formatMoney(1.0005, { currency: "KWD", decimals: 3 })).toBe("1.001 KWD");
+    expect(taxOfLine(1000, 18, true, 0)).toEqual({ net: 847, tax: 153, total: 1000 });
+  });
+  it("net and tax always make the total", () => {
+    for (const d of [0, 2, 3])
+      for (const inside of [true, false])
+        for (let i = 1; i < 400; i++) {
+          const t = taxOfLine(i * 1.37, 16, inside, d);
+          expect(roundTo(t.net + t.tax, d)).toBe(t.total);
+        }
+  });
+});

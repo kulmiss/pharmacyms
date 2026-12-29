@@ -1,0 +1,243 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@source not "../../developer-docs"; /* the docs have their own look */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --brand: #2563eb;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-brand: var(--brand);
+  --color-brand-600: color-mix(in srgb, var(--brand) 88%, black);
+  --color-brand-50: color-mix(in srgb, var(--brand) 8%, white);
+  --color-brand-100: color-mix(in srgb, var(--brand) 16%, white);
+  --color-side: #0b1220;
+  --color-side-2: #111a2e;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+/* Dark mode: date pickers, tick boxes and lists from the browser are dark too. */
+html.dark {
+  color-scheme: dark;
+}
+
+/* Hide every scroll bar in the app. Scrolling with the mouse wheel,
+   touch and keyboard still works. */
+* {
+  scrollbar-width: none; /* Firefox, new Chrome/Edge */
+  -ms-overflow-style: none; /* old Edge */
+}
+*::-webkit-scrollbar {
+  display: none; /* Safari, old Chrome */
+  width: 0;
+  height: 0;
+}
+body {
+  @apply bg-slate-50 text-slate-900 antialiased dark:bg-[#0a0f1a] dark:text-slate-100;
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Staff and admin screens (and the login page): the Fleetbase-like look.
+   We change the gray color steps only on these screens. Customer pages (/, /our-branches) do not have
+   the marker, so they keep their look.
+   Light: white panels on a light gray page. Dark: gray-blue panels (#1f2937) on a dark page (#111827). */
+html:has(#staff-look) {
+  --color-slate-50: #f9fafb;
+  --color-slate-100: #f3f4f6;
+  --color-slate-200: #e5e7eb;
+  --color-slate-300: #d1d5db;
+  --color-slate-400: #9ca3af;
+  --color-slate-500: #636975; /* a little darker than before, so small gray text is easy to read (contrast 5:1) */
+  --color-slate-600: #4b5563;
+  --color-slate-700: #374151;
+  --color-slate-800: #2b3647;
+  --color-slate-900: #1f2937;
+  --color-slate-950: #111827;
+  --topbar: #111827;
+}
+/* Dark mode: the gray used for small text must be lighter, or it is hard to read on dark panels. */
+/* Dark mode: brand-colored text (links, item codes, open tabs) is made lighter,
+   so it is easy to read on dark panels. Buttons with a brand background are not changed. */
+html.dark .text-brand {
+  color: color-mix(in srgb, var(--brand) 55%, white);
+}
+html.dark:has(#staff-look) {
+  --color-slate-500: #9ca3af;
+}
+html:has(#staff-look) body {
+  @apply bg-slate-100 dark:bg-slate-950;
+}
+
+/* iPhone: a text box with letters smaller than 16px makes the whole page zoom in when you tap it. */
+@media (pointer: coarse) {
+  .input {
+    font-size: 16px !important;
+  }
+}
+
+/* A very low screen: a phone on its side. Windows use less room for their top and bottom. */
+@custom-variant short (@media (max-height: 480px));
+
+/* Small words that can be tapped (codes, "change"). For a finger, the place around the word works too. It looks the same. */
+@utility tap {
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -0.5rem -0.375rem;
+    }
+  }
+}
+
+/* The bar at the bottom of phones and tablets (bottom-bar.tsx). A page with its own bar there (like: price and
+   Save) shows only that one. The browser keeps the box you type in above the bar. */
+html:has([data-own-bar]) .bottom-bar {
+  display: none;
+}
+/* "Menu" is in that bar. So the menu button at the top is only for pages and screens without the bar. */
+@media (max-width: 1023px) and (min-height: 480.1px) {
+  html:not(:has([data-own-bar])) .top-menu {
+    display: none;
+  }
+}
+@media (max-width: 1023px) {
+  html:has(#staff-look) {
+    scroll-padding-bottom: 6rem;
+  }
+  html:has([data-own-bar]) {
+    scroll-padding-bottom: 10rem;
+  }
+}
+
+/* Small helpers used across the app */
+@layer components {
+  .card {
+    @apply rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:shadow-none;
+  }
+  .input {
+    @apply h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition
+      placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20
+      disabled:bg-slate-100 disabled:text-slate-500
+      dark:border-slate-700 dark:bg-slate-800/70 dark:disabled:bg-slate-800 dark:disabled:text-slate-500;
+  }
+  .label {
+    @apply mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400;
+  }
+  .th {
+    @apply whitespace-nowrap px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400;
+  }
+  .td {
+    @apply px-3 py-2.5 text-sm;
+  }
+  /* Soft colored boxes, used by number cards (like Fleetbase). */
+  .tint-blue {
+    @apply border-blue-100 bg-blue-50 dark:border-blue-900/50 dark:bg-blue-950/40;
+  }
+  .tint-green {
+    @apply border-emerald-100 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/40;
+  }
+  .tint-purple {
+    @apply border-violet-100 bg-violet-50 dark:border-violet-900/50 dark:bg-violet-950/40;
+  }
+  .tint-amber {
+    @apply border-amber-100 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30;
+  }
+  .tint-red {
+    @apply border-red-100 bg-red-50 dark:border-red-900/50 dark:bg-red-950/40;
+  }
+  .tint-gray {
+    @apply border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900;
+  }
+  .kbd {
+    @apply rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300;
+  }
+}
+
+/* A box with a problem (the server said no). See markField in src/lib/client.ts. */
+.input[aria-invalid="true"] {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.2);
+}
+
+/* Printing: only the print area shows. A page without a print area (Reports, a list) prints itself, without the menu. */
+@media print {
+  body:has(.print-area) * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes slide-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.animate-slide-up {
+  animation: slide-up 0.2s ease-out;
+}
+.animate-slide-in {
+  animation: slide-in 0.18s ease-out;
+}
+.animate-fade-in {
+  animation: fade-in 0.15s ease-out;
+}
+.animate-pop-in {
+  animation: pop-in 0.15s ease-out;
+}
+/* Old rows while new ones load. They wait a moment, so a fast answer does not blink. See OldRows in ui.tsx. */
+@keyframes go-pale {
+  to {
+    opacity: 0.4;
+  }
+}
+.animate-late {
+  animation: fade-in 0.15s ease-out 0.35s backwards;
+}
+.animate-old {
+  animation: go-pale 0.15s ease-out 0.35s forwards;
+}

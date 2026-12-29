@@ -1,0 +1,61 @@
+# STAGING = a safe test copy of the real server setup, on one computer.
+# Same app image, same database, same Caddy (HTTPS) and same backup box as the real server.
+# Differences (only for testing):
+#  - its own name "pharmacyms-staging", so it has its own data and never touches the real data
+#  - the database is "pharmacyms_test", filled with demo data, on port 5433
+#  - SMS, Telegram alerts and emails go to a FAKE server on the test computer (no real messages, no cost)
+#  - Caddy uses its own test certificate (docker/Caddyfile.staging)
+# Do not start it by hand. Use:  bash scripts/staging/run.sh
+services:
+  db:
+    ports: !override
+      - "127.0.0.1:5433:5432"
+  app:
+    environment:
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-postgres}@db:5432/pharmacyms_test
+      SUPERADMIN_PHONE: "+254700000000"
+      SUPERADMIN_PASSWORD: demo1234
+      TWILIO_ACCOUNT_SID: ACtest
+      TWILIO_AUTH_TOKEN: test-token
+      TWILIO_SMS_FROM: "+15005550006"
+      TWILIO_API_URL: http://host.docker.internal:4010
+      CRON_SECRET: test-cron
+      SETTINGS_KEY: test-settings-key-for-tests-only-0123456789
+      TELEGRAM_BOT_TOKEN: test-bot
+      TELEGRAM_CHAT_ID: "111,222"
+      TELEGRAM_API_URL: http://host.docker.internal:4010
+      SMTP_TEST_ADDRESS: host.docker.internal:4011
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes: !override
+      - uploads:/app/uploads
+      - secrets:/app/secrets
+      - ./staging-backups:/backups:ro
+      - ./control/in:/control/in
+      - ./control/out:/control/out:ro
+      - whole-backup:/whole-backup
+  backup:
+    environment:
+      DATABASES: pharmacyms_test pharmacyms_demo
+      COPY_TO_FOLDER: ./staging-backups/second-copy # the second copy is tested with a folder
+      LOOK_EVERY: "7200" # tests/api/backup-alerts.test.ts plays an old backup. The box must not repair it in the middle.
+    volumes: !override
+      - ./staging-backups:/backups
+      - ./staging-backups/second-copy:/backup-copy
+      - ./docker/backup.sh:/backup.sh:ro
+      - ./docker/restore.sh:/restore.sh:ro
+      - uploads:/uploads
+      - uploads-demo:/uploads-demo
+      - ./docker/whole-backup.sh:/whole-backup.sh:ro
+      - ./:/project:ro
+      - secrets:/secrets:ro
+      - whole-backup:/whole-backup
+  caddy:
+    # Only this computer can open the copy. It also leaves 127.0.0.2:443 free: GitHub's own network program uses it on
+    # some test computers, and then Caddy could not start ("address already in use").
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes: !override
+      - ./docker/Caddyfile.staging:/etc/caddy/Caddyfile:ro
+      - caddydata:/data

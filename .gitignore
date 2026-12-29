@@ -1,0 +1,20 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+.vercel/
+*.log
+.DS_Store
+/uploads/
+/backups/
+next-env.d.ts
+*.tsbuildinfo
+test-results/
+playwright-report/
+/staging-backups/
+# The "Update" button and its helper talk to each other here (see docs/UPDATE-AND-BACKUP.md)
+/control/**
+!/control/in/
+!/control/out/
+!/control/*/.gitkeep

@@ -1,0 +1,36 @@
+# For a cloud server (VPS) with a real web address (domain) and HTTPS.
+# Use it together with the normal file:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
+# Caddy gets a free HTTPS certificate for your domain by itself.
+services:
+  app:
+    ports: !reset []
+    environment:
+      APP_URL: https://${DOMAIN}
+      TRUST_PROXY: "true" # Caddy (below) is in front of the app
+  demo:
+    ports: !reset []
+    environment:
+      APP_URL: https://${DEMO_DOMAIN:-demo.localhost}
+      TRUST_PROXY: "true"
+  caddy:
+    image: caddy:2
+    logging: # the same log limit as the other boxes (docker-compose.yml)
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    depends_on: [app, demo]
+    environment:
+      DOMAIN: ${DOMAIN}
+      DEMO_DOMAIN: ${DEMO_DOMAIN:-demo.localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+
+volumes:
+  caddydata:

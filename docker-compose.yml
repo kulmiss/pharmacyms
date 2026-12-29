@@ -1,0 +1,142 @@
+# One command to start everything:  docker compose up -d --build
+# Real system:  http://localhost:3000
+# Demo website: http://localhost:3001
+# Log limit for every box: at most 5 files of 10 MB each. Without it the logs grow for months and fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    logging: *logging
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      # The database password. Set DB_PASSWORD in .env (letters and numbers only). Without it, it is "postgres".
+      # You can change it at any time: the health check below changes the password inside the database too.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: pharmacyms
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+      - ./docker/db-ready.sh:/db-ready.sh:ro
+    ports:
+      - "127.0.0.1:5432:5432" # only this laptop can reach the database
+    healthcheck:
+      test: ["CMD", "sh", "/db-ready.sh"]
+      interval: 3s
+      retries: 20
+
+  app:
+    logging: *logging
+    build: .
+    image: pharmacyms-app
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-postgres}@db:5432/pharmacyms
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      DEMO_MODE: "false"
+      UPLOAD_DIR: /app/uploads
+      CONTROL_DIR: /control # the "Update now" button (docs/UPDATE-AND-BACKUP.md)
+      WHOLE_BACKUP_DIR: /whole-backup # the "Make a backup file" button
+      BACKUP_DIR: /backups # the app reads last-backup.json and warns the owner if backups stop
+    volumes:
+      - uploads:/app/uploads
+      - secrets:/app/secrets # SETTINGS_KEY made by docker/start.sh when .env has none
+      - ./backups:/backups:ro
+      # The app may leave a note for the update helper, and read its answer. It has no power over Docker or the server.
+      - ./control/in:/control/in
+      - ./control/out:/control/out:ro
+      - whole-backup:/whole-backup
+    ports:
+      - "3000:3000"
+    # "docker compose ps" shows "unhealthy" when the app or the database does not answer.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  demo:
+    logging: *logging
+    image: pharmacyms-app
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      app: { condition: service_started }
+    environment:
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-postgres}@db:5432/pharmacyms_demo
+      APP_URL: http://localhost:3001
+      DEMO_MODE: "true"
+      UPLOAD_DIR: /app/uploads-demo
+      SUPERADMIN_PHONE: "+254700000000"
+      SUPERADMIN_PASSWORD: demo1234
+    volumes:
+      - uploads-demo:/app/uploads-demo
+      - secrets-demo:/app/secrets # the demo's own SETTINGS_KEY (made by docker/start.sh)
+    ports:
+      - "3001:3000"
+
+  backup:
+    logging: *logging
+    build:
+      context: .
+      dockerfile: docker/backup.Dockerfile
+    image: pharmacyms-backup
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGPASSWORD: ${DB_PASSWORD:-postgres}
+      # Locks every backup file with this password (see "Password for the backup files" in docs/GOING-LIVE.md).
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+      # Second copy, outside this computer (see "Second copy" in docs/GOING-LIVE.md). Both are optional.
+      # 1) A folder, like a USB disk or a OneDrive / Google Drive folder:
+      COPY_TO_FOLDER: ${BACKUP_COPY_DIR:-}
+      # 2) Cloud storage (Cloudflare R2, Amazon S3, ...):
+      COPY_BUCKET: ${BACKUP_S3_BUCKET:-}
+      RCLONE_CONFIG_CLOUD_TYPE: s3
+      RCLONE_CONFIG_CLOUD_PROVIDER: ${BACKUP_S3_PROVIDER:-Other}
+      RCLONE_CONFIG_CLOUD_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      RCLONE_CONFIG_CLOUD_REGION: ${BACKUP_S3_REGION:-auto}
+      RCLONE_CONFIG_CLOUD_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:-}
+      RCLONE_CONFIG_CLOUD_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      RCLONE_S3_NO_CHECK_BUCKET: "true"
+      COPY_KEEP_DAYS: ${BACKUP_COPY_KEEP_DAYS:-30}
+    volumes:
+      - ./backups:/backups
+      # The folder for the second copy. When BACKUP_COPY_DIR is empty, this is the normal backups
+      # folder again, and no second copy is made (COPY_TO_FOLDER is empty).
+      - ${BACKUP_COPY_DIR:-./backups}:/backup-copy
+      - ./docker/backup.sh:/backup.sh:ro
+      - ./docker/restore.sh:/restore.sh:ro
+      - uploads:/uploads # photos are backed up too (and put back by restore.sh)
+      - uploads-demo:/uploads-demo
+      # For the button "Make a backup file": the code, the .env file and the settings key go into the zip too.
+      - ./docker/whole-backup.sh:/whole-backup.sh:ro
+      - ./:/project:ro
+      - secrets:/secrets:ro
+      - whole-backup:/whole-backup
+    entrypoint: ["sh", "/backup.sh"]
+
+volumes:
+  dbdata:
+  uploads:
+  uploads-demo:
+  secrets:
+  secrets-demo:
+  whole-backup:

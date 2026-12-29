@@ -1,0 +1,512 @@
+/* The look of the public website (Home, Branches, About us).
+   Every rule is inside ".site", so the staff screens never change. The colors come from src/lib/website.ts:
+   --main = the main color, --accent = the color of the big buttons, --on-main and --on-accent = the text on them. */
+@layer components {
+  .site {
+    color-scheme: light;
+    --ink: #0f172a;
+    --soft: #475569;
+    --rule: #e2e8f0;
+    --tint: color-mix(in srgb, var(--main) 7%, white);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    color: var(--ink);
+    font-size: 17px;
+    line-height: 1.6;
+    overflow-x: clip;
+
+    * {
+      min-width: 0;
+    }
+    h1,
+    h2,
+    h3 {
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      letter-spacing: -0.02em;
+      line-height: 1.12;
+      font-weight: 750;
+    }
+    h1 {
+      font-size: clamp(36px, 5vw, 60px);
+    }
+    h2 {
+      font-size: clamp(27px, 3.2vw, 40px);
+    }
+    h3 {
+      font-size: 19px;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+    :focus-visible {
+      outline: 3px solid var(--main);
+      outline-offset: 3px;
+    }
+    .hero :focus-visible,
+    .head :focus-visible,
+    .end :focus-visible,
+    .foot :focus-visible {
+      outline-color: currentColor;
+    }
+    .ic {
+      width: 22px;
+      height: 22px;
+      flex: none;
+    }
+    .lead {
+      margin-top: 16px;
+      font-size: 18px;
+      color: var(--soft);
+      max-width: 58ch;
+      overflow-wrap: anywhere;
+    }
+    .first {
+      margin-top: 0;
+    }
+    .lines {
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+    .photo {
+      display: block;
+      width: 100%;
+      max-height: 560px;
+      object-fit: cover;
+      border-radius: 24px;
+    }
+
+    /* Every part of a page goes from side to side. */
+    main {
+      flex: 1;
+    }
+    .band,
+    .hero,
+    .head,
+    .end {
+      padding: clamp(52px, 7vw, 96px) max(5vw, 18px);
+    }
+    .band > *,
+    .hero > *,
+    .head > *,
+    .end > *,
+    header > div,
+    .foot > * {
+      max-width: 1160px;
+      margin-inline: auto;
+    }
+    .tint {
+      background: var(--tint);
+    }
+    .hero,
+    .head,
+    .end {
+      background: var(--main);
+      color: var(--on-main);
+    }
+    .hero .lead,
+    .head .lead,
+    .end .lead {
+      color: color-mix(in srgb, var(--on-main) 90%, var(--main));
+    }
+    .head {
+      padding-block: clamp(40px, 5vw, 68px);
+    }
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px clamp(36px, 6vw, 80px);
+      align-items: center;
+    }
+    .split.top {
+      grid-template-columns: 2fr 3fr;
+      align-items: start;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 46px;
+      padding: 0 18px;
+      border-radius: 12px;
+      background: var(--main);
+      color: var(--on-main);
+      font-weight: 650;
+      font-size: 16px;
+      text-decoration: none;
+    }
+    .btn.big {
+      min-height: 54px;
+      padding: 0 26px;
+      font-size: 17px;
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+    .btn:hover {
+      filter: brightness(1.08);
+    }
+    .btn.line {
+      background: none;
+      color: inherit;
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 35%, transparent);
+    }
+    .hero .btn.line {
+      min-height: 54px;
+    }
+    .btn.line:hover {
+      box-shadow: inset 0 0 0 1.5px currentColor;
+    }
+    .btn .ic {
+      width: 18px;
+      height: 18px;
+    }
+    .acts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 28px;
+    }
+
+    /* The top bar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 9;
+      padding: 0 max(5vw, 18px);
+      background: #fff;
+      border-bottom: 1px solid var(--rule);
+    }
+    header > div {
+      display: flex;
+      align-items: center;
+      min-height: 72px;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-size: 19px;
+      font-weight: 750;
+      letter-spacing: -0.01em;
+    }
+    .logo i,
+    .cards i {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--main);
+      color: var(--on-main);
+    }
+    .logo img {
+      width: 42px;
+      height: 42px;
+      flex: none;
+      object-fit: contain;
+      border-radius: 10px;
+    }
+    .logo span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+    }
+    nav a {
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 16px;
+      white-space: nowrap;
+    }
+    nav a:hover,
+    nav a[aria-current] {
+      background: var(--tint);
+      color: color-mix(in srgb, var(--main) 90%, black);
+    }
+    nav .staff {
+      margin-left: 8px;
+      box-shadow: inset 0 0 0 1.5px var(--rule);
+    }
+    .menu {
+      display: none;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      margin: 0 -12px 0 auto;
+      cursor: pointer;
+    }
+
+    /* The drawing at the top of Home */
+    .shelf {
+      width: 100%;
+      height: auto;
+    }
+    .shelf .back {
+      fill: color-mix(in srgb, var(--on-main) 10%, var(--main));
+    }
+    .shelf .board {
+      fill: color-mix(in srgb, var(--on-main) 35%, var(--main));
+    }
+    .shelf .light {
+      fill: color-mix(in srgb, var(--on-main) 78%, var(--main));
+    }
+    .shelf .accent {
+      fill: var(--accent);
+    }
+    .shelf .round {
+      fill: #fff;
+    }
+    .shelf .cross {
+      fill: var(--main);
+    }
+
+    /* What we have */
+    .cards,
+    .why {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 20px;
+      margin-top: 36px;
+    }
+    .cards li {
+      padding: 24px;
+      border: 1px solid var(--rule);
+      border-radius: 20px;
+      background: #fff;
+    }
+    .cards i {
+      width: 48px;
+      height: 48px;
+      margin-bottom: 18px;
+      background: var(--tint);
+      color: var(--main);
+    }
+    .cards p,
+    .why p {
+      margin-top: 6px;
+      color: var(--soft);
+      overflow-wrap: anywhere;
+    }
+    .why {
+      gap: 32px;
+      counter-reset: n;
+    }
+    .why li {
+      counter-increment: n;
+      padding-top: 18px;
+      border-top: 3px solid var(--main);
+    }
+
+    /* Branches */
+    .branches {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+      gap: 20px;
+    }
+    .branches:not(.first) {
+      margin-top: 36px;
+    }
+    .branch {
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      border: 1px solid var(--rule);
+      border-radius: 20px;
+      background: #fff;
+      box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+    }
+    .branch ul {
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+      color: var(--soft);
+    }
+    .branch li {
+      display: flex;
+      gap: 10px;
+      overflow-wrap: anywhere;
+    }
+    .branch li .ic {
+      width: 20px;
+      margin-top: 2px;
+      color: var(--main);
+    }
+    .branch .acts {
+      margin-top: auto;
+      padding-top: 20px;
+    }
+    .find {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 480px;
+      margin-top: 26px;
+      padding: 0 18px;
+      border-radius: 14px;
+      background: #fff;
+      color: var(--ink);
+    }
+    .find:focus-within {
+      box-shadow: 0 0 0 3px var(--accent);
+    }
+    .find input {
+      flex: 1;
+      height: 54px;
+      background: none;
+      outline: 0;
+    }
+    .map {
+      position: relative;
+      z-index: 0;
+      isolation: isolate;
+      height: 380px;
+      margin-top: 28px;
+      border-radius: 20px;
+      overflow: hidden;
+      background: var(--tint);
+    }
+
+    .says {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+      gap: 20px;
+      margin-top: 36px;
+    }
+    .says figure {
+      padding: 24px;
+      border-radius: 20px;
+      background: #fff;
+      overflow-wrap: anywhere;
+    }
+    .says figcaption {
+      margin-top: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--soft);
+    }
+
+    .faq details {
+      border-bottom: 1px solid var(--rule);
+    }
+    .faq summary {
+      padding: 18px 0;
+      font-size: 18px;
+      font-weight: 650;
+      line-height: 1.35;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    .faq p {
+      padding-bottom: 20px;
+      color: var(--soft);
+      overflow-wrap: anywhere;
+    }
+
+    .end > div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .foot {
+      padding: 44px max(5vw, 18px) 32px;
+      background: var(--ink);
+      color: #fff;
+    }
+    .foot > div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px 80px;
+      justify-content: space-between;
+    }
+    .foot p,
+    .foot small {
+      color: #cbd5e1;
+    }
+    .foot p {
+      margin-top: 12px;
+      max-width: 40ch;
+    }
+    .foot ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 28px;
+    }
+    .foot ul a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+    .foot ul a:hover {
+      text-decoration: underline;
+    }
+    .foot small {
+      display: block;
+      margin-top: 28px;
+      font-size: 14px;
+    }
+
+    @media (max-width: 860px) {
+      .split,
+      .split.top {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .hero {
+        padding-top: 40px;
+      }
+    }
+    @media (max-width: 720px) {
+      .menu {
+        display: grid;
+      }
+      nav {
+        display: none;
+        position: absolute;
+        inset: 72px 0 auto;
+        padding: 8px max(5vw, 18px) 20px;
+        background: #fff;
+        border-bottom: 1px solid var(--rule);
+      }
+      .open nav {
+        display: grid;
+      }
+      nav a {
+        padding: 13px 16px;
+        font-size: 18px;
+      }
+      nav .staff {
+        margin: 8px 0 0;
+        text-align: center;
+      }
+      .cards {
+        gap: 12px;
+      }
+      .cards li {
+        display: grid;
+        grid-template-columns: 48px 1fr;
+        column-gap: 16px;
+        padding: 18px;
+      }
+      .cards i {
+        margin: 0;
+        grid-row: span 2;
+      }
+      .cards p {
+        margin-top: 2px;
+        grid-column: 2;
+      }
+    }
+  }
+}

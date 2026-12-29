@@ -1,0 +1,73 @@
+import { isDeepStrictEqual } from "node:util";
+import { route, body, fail } from "@/lib/api";
+import { getSettings, saveSetting, DEFAULT_SETTINGS, type SettingKey } from "@/lib/settings";
+import { telegramReady } from "@/modules/outside-alerts/telegram";
+import { backupStatus } from "@/lib/backup";
+import { emailReady } from "@/modules/email/config";
+import { SettingsSchema } from "@/modules/settings/rules";
+import { emailAccountant } from "@/modules/email/alerts";
+import { logActivity } from "@/lib/activity";
+import { can } from "@/lib/auth";
+import { settingName } from "@/lib/activity-names";
+
+export const GET = route({ perm: ["settings.manage", "tax.manage"] }, async () => ({
+  settings: await getSettings(),
+  defaults: DEFAULT_SETTINGS,
+  telegramReady: await telegramReady(),
+  emailReady: await emailReady(),
+  // The backup files have a password. null = no backup box here.
+  backupLocked: await backupStatus().then((b) => (b.state === "unknown" ? null : b.locked)),
+}));
+
+// Settings only the super admin can change, and what the others read when they try.
+const SUPER_ADMIN_ONLY: Partial<Record<SettingKey, string>> = {
+  loginLimits: "Only the super admin can change the login safety numbers.",
+};
+
+export const PATCH = route({ perm: ["settings.manage", "tax.manage"] }, async ({ req, user }) => {
+  const data = await body(req, SettingsSchema);
+  const before = await getSettings();
+  // The tax has its own right ("tax.manage"), so a role can have it without the other settings, or the other way round.
+  for (const k of Object.keys(data)) {
+    const perm = k === "tax" ? "tax.manage" : "settings.manage";
+    if (data[k as keyof typeof data] !== undefined && !can(user, perm))
+      if (!isDeepStrictEqual(data[k as keyof typeof data], before[k as SettingKey]))
+        fail(
+          403,
+          k === "tax" ? "You are not allowed to change the tax." : "You are not allowed to change the settings.",
+        );
+  }
+  // A name of a mobile money service or bank that was used stays in the old sales, so its line can only be turned off.
+  if (data.payments)
+    for (const kind of ["mobile", "bank"] as const)
+      for (const p of before.payments[kind])
+        if (!data.payments[kind].some((x) => x.id === p.id)) data.payments[kind].push({ ...p, on: false });
+  // A page that was open since before an update does not know every message. Those texts stay as they are.
+  if (data.messageTexts) data.messageTexts = { ...before.messageTexts, ...data.messageTexts };
+  for (const [k, message] of Object.entries(SUPER_ADMIN_ONLY))
+    if (
+      data[k as keyof typeof data] !== undefined &&
+      !isDeepStrictEqual(data[k as keyof typeof data], before[k as SettingKey]) &&
+      !user.isSuperAdmin
+    )
+      fail(403, message);
+  for (const [k, v] of Object.entries(data)) {
+    if (v === undefined) continue;
+    const key = k as SettingKey;
+    // The database does not keep the order of the words in a setting, so the texts cannot be compared.
+    if (isDeepStrictEqual(before[key], v)) continue;
+    await saveSetting(key, v as never);
+    await logActivity({
+      user,
+      action: "settings.update",
+      entity: "setting",
+      entityId: key,
+      summary: `Changed setting: ${settingName(key)}`,
+      before: before[key],
+      after: v,
+      branchId: null,
+    });
+    if (key === "accountantEmail" && v) emailAccountant(v as string);
+  }
+  return { settings: await getSettings() };
+});
