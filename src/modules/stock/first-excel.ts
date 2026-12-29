@@ -64,11 +64,20 @@ async function makeForm() {
 }
 
 async function read(file: Buffer) {
-  const lines = await readSheet(file);
+  const heads: string[] = [];
+  const lines = await readSheet(file, heads);
   const { calendar, pharmacy } = await getSettings();
   const col = (name: string) => plain(name);
   if (lines[0] && !lines[0].cells.has(col("Product code")))
     fail(400, 'The column "Product code" is not in the file. Please use the file from this page.');
+  // "Number 1" instead of "Number of unit 1": then every product looked like it is not there.
+  const known = COLUMNS.map(col);
+  const wrong = heads.find((h) => h && !known.includes(col(h)) && lines.some((l) => l.cells.get(col(h))));
+  if (wrong)
+    fail(
+      400,
+      `The system does not know the column "${wrong.slice(0, 60)}". Please take it out, or give it the same name as in the file from this page.`,
+    );
   const products = new Map(
     (await db.product.findMany({ include: { units: true } })).map((p) => [p.id, { ...p, units: bigFirst(p.units) }]),
   );

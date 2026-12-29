@@ -218,7 +218,8 @@ export function unpackedSize(data: Buffer) {
 
 function cellText(v: ExcelJS.CellValue): string {
   if (v === null || v === undefined) return "";
-  if (typeof v === "number") return Number.isInteger(v) ? v.toFixed(0) : String(v);
+  // 12 good numbers are enough. A price that Excel counted (like 10 * 1.15) can be 11.499999999999998, and shows 11.50.
+  if (typeof v === "number") return Number.isInteger(v) ? v.toFixed(0) : String(Number(v.toPrecision(12)));
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   if (typeof v === "object") {
     if ("richText" in v) return v.richText.map((t) => t.text).join("");
@@ -297,7 +298,10 @@ async function openFile(data: Buffer) {
 }
 
 /** All lines of the first page of the file: { "column name": text }, with the number of the line in Excel. */
-export async function readSheet(data: Buffer): Promise<{ row: number; cells: Map<string, string> }[]> {
+export async function readSheet(
+  data: Buffer,
+  heads: string[] = [], // the names of the columns are put in here, as they stand in the file
+): Promise<{ row: number; cells: Map<string, string> }[]> {
   if (data.subarray(0, 2).toString("latin1") !== "PK")
     fail(400, "This is not an Excel file. Please save it as Excel (.xlsx) and try again.");
   if (unpackedSize(data) > MAX_UNPACKED) fail(400, TOO_BIG);
@@ -311,7 +315,8 @@ export async function readSheet(data: Buffer): Promise<{ row: number; cells: Map
         if (++n % 500 === 0) await breathe();
         if (!texts.some(Boolean)) continue;
         if (!names.length) {
-          names = Array.from(texts, (t) => plain(t ?? ""));
+          heads.push(...Array.from(texts, (t) => t ?? ""));
+          names = heads.map(plain);
           continue;
         }
         if (out.length >= MAX_ROWS) fail(400, `This file has more than ${MAX_ROWS} lines. Please make smaller files.`);
@@ -335,7 +340,8 @@ const NO = ["no", "n", "false", "0"];
 
 /** Makes products from the lines of the file. Every mistake is in the list, not only the first one. */
 export async function readProducts(data: Buffer, decimals: number) {
-  const lines = await readSheet(data);
+  const heads: string[] = [];
+  const lines = await readSheet(data, heads);
   const problems: RowProblem[] = [];
   const rows: ReadRow[] = [];
   const names = new Set(lines[0]?.cells.keys());
@@ -428,5 +434,8 @@ export async function readProducts(data: Buffer, decimals: number) {
     else seen.set(key, line.row);
     if (problems.length === before) rows.push({ row: line.row, product: parsed.data, given });
   }
-  return { rows, problems, total: lines.length };
+  // "Price" instead of "Price of unit 1": nobody saw that all the new prices were not used.
+  const known = new Set(COLUMNS.map((c) => plain(c.label)));
+  const unknown = heads.filter((h) => h && !known.has(plain(h)) && lines.some((l) => l.cells.get(plain(h))));
+  return { rows, problems, total: lines.length, unknown: unknown.slice(0, 20).map((h) => h.slice(0, 60)) };
 }

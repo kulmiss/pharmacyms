@@ -171,6 +171,22 @@ describe("Excel", () => {
       ["Two", 0, null],
     ]);
   });
+  it("a price that Excel counted has no small errors: 10 * 1.15 is 11.5", async () => {
+    const r = await readProducts(
+      await sheet([
+        { Name: "One", "Unit 1": "box", "Price of unit 1": 11.499999999999998 },
+        { Name: "Two", "Unit 1": "box", "Price of unit 1": { formula: "0.1+0.2", result: 0.1 + 0.2 } },
+      ]),
+      2,
+    );
+    expect(r.problems).toEqual([]);
+    expect(r.rows.map((x) => x.product.units[0].price)).toEqual([11.5, 0.3]);
+  });
+  it("a column with a wrong name is told, not only left out", async () => {
+    const r = await readProducts(await sheet([{ Name: "One", "Unit 1": "box", Price: 20, Empty: "" }]), 2);
+    expect(r.unknown).toEqual(["Price"]);
+    expect((await readProducts(await productsXlsx([product({ name: "Fine" })]), 2)).unknown).toEqual([]);
+  });
   it("two lines with the same barcode", async () => {
     const line = { "Unit 1": "box", "Barcode of unit 1": "77" };
     const r = await readProducts(

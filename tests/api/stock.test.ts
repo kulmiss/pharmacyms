@@ -439,6 +439,14 @@ describe("the first stock from Excel", () => {
     expect((await send(owner, bad, `branchId=${b.id}&save=1`)).status).toBe(400);
     expect(await qty(p.id, b.id)).toBe(0);
 
+    // A column with another name: before, these products looked like they are not there.
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await file([ok])) as never);
+    const head = wb.worksheets[0].getRow(1);
+    head.getCell((head.values as string[]).indexOf("Number of unit 1")).value = "Boxes";
+    const other = await send(owner, Buffer.from(await wb.xlsx.writeBuffer()), `branchId=${b.id}`);
+    expect([other.status, other.data.error]).toEqual([400, expect.stringContaining('"Boxes"')]);
+
     const good = await file([ok, { ...ok, "Batch number": "X2", "Number of unit 1": "" }]);
     const check = (await send(owner, good, `branchId=${b.id}`)).data.check;
     expect(check).toMatchObject({ lines: 2, products: 1, problems: [] });

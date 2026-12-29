@@ -123,7 +123,7 @@ async function plan(user: CurrentUser, file: Buffer) {
     else change.push({ row: r.row, old, next });
   }
   problems.sort((a, b) => a.row - b.row);
-  return { total: read.total, problems, fresh, change, unchanged, seen };
+  return { total: read.total, unknown: read.unknown, problems, fresh, change, unchanged, seen };
 }
 
 /** What will happen with this file. Nothing is saved. */
@@ -131,6 +131,8 @@ export async function checkImport(user: CurrentUser, file: Buffer) {
   const p = await plan(user, file);
   return {
     total: p.total,
+    /** Columns that the system does not know. Their cells are not used. */
+    unknown: p.unknown,
     fresh: p.fresh.length,
     change: p.change.length,
     unchanged: p.unchanged,

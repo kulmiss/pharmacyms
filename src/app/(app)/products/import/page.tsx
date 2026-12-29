@@ -136,6 +136,13 @@ export default function ImportPage() {
             <Stat label="Lines with a mistake" value={check.badRows} tone={check.badRows ? "red" : undefined} />
           </div>
           {check.total === 0 && <Alert kind="warn">There are no products in this file.</Alert>}
+          {check.unknown.length > 0 && (
+            <Alert kind="warn">
+              {check.unknown.length === 1 ? "This column is" : "These columns are"} not used, because the system does
+              not know the name: {check.unknown.map((x) => `"${x}"`).join(", ")}. Please use the same names as in the
+              empty form, like &quot;Price of unit 1&quot;.
+            </Alert>
+          )}
           {check.problems.length > 0 && (
             <section>
               <h2 className="mb-2 font-semibold">Mistakes in the file</h2>
