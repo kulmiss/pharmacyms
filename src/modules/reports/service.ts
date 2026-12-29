@@ -266,6 +266,7 @@ export async function buildReport(user: CurrentUser, ask: Ask): Promise<Report> 
     from: ask.from,
     to: ask.to,
     today,
+    timeZone: user.timeZone,
     noDates: kind.noDates,
     branchName: branch?.name ?? "All branches",
     decimals: settings.pharmacy.decimals,

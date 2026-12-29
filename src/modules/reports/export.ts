@@ -5,7 +5,7 @@ import path from "path";
 import { PassThrough } from "stream";
 import { finished } from "stream/promises";
 import { breathe } from "@/lib/lines";
-import { formatDayKey, type Calendar } from "@/lib/dates";
+import { formatDate, formatDayKey, type Calendar } from "@/lib/dates";
 import type { Report, ReportValue } from "./types";
 
 /** pdfkit keeps the current font size and font in fields that its types do not list. */
@@ -290,9 +290,14 @@ async function addPages(doc: PDFKit.PDFDocument, r: Report, company: string, cal
   doc
     .fontSize(8)
     .fillColor("#94A3B8")
-    .text(`Made on ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, 36, doc.page.height - 30, {
-      lineBreak: false,
-    });
+    .text(
+      `Made on ${formatDate(new Date(), { timeZone: r.timeZone, calendar, time: true })}`,
+      36,
+      doc.page.height - 30,
+      {
+        lineBreak: false,
+      },
+    );
 }
 
 export async function reportToPdf(r: Report, company: string, calendar: Calendar = "gregorian") {

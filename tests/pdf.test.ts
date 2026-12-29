@@ -1,6 +1,6 @@
 // Round 19: report PDFs printed Amharic names as nonsense letters
 // (for example "አዲስ አበባ" came out as "ò5 `c."). See bug-hunt/evidence/R19-1-*.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { inflateSync } from "zlib";
 import ExcelJS from "exceljs";
 import { round2 } from "@/lib/money";
@@ -101,4 +101,15 @@ describe("UI hunt 6: files look like the screen", () => {
   it("Excel uses Ethiopian dates when the company does", async () => {
     expect((await excel("ethiopian")).getCell("A6").value).toBe("15 Tahsas 2019");
   });
+});
+
+it("the time under the PDF is the time of the pharmacy", async () => {
+  vi.useFakeTimers({ now: new Date("2026-01-02T22:30:00Z"), toFake: ["Date"] });
+  try {
+    const page = streams(await pdfOf({ ...report([]), timeZone: "Africa/Nairobi" } as ReturnType<typeof report>));
+    const hex = [...page.matchAll(/<([0-9a-f]+)>/g)].map((m) => Buffer.from(m[1], "hex").toString("latin1")).join("");
+    expect(hex.replace(/\s/g, "")).toContain("Madeon3Jan2026,01:30");
+  } finally {
+    vi.useRealTimers();
+  }
 });

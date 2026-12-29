@@ -36,6 +36,7 @@ export const GET = route({ perm: "buying.view", feature: "buying" }, async ({ re
       from: day,
       to: day,
       today: day,
+      timeZone: user.timeZone,
       branchName: branch.name,
       decimals: s.pharmacy.decimals,
       currency: s.pharmacy.currency,

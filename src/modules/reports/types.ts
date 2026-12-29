@@ -18,6 +18,8 @@ export type Report = {
   from: string; // days like 2026-12-24
   to: string;
   today: string;
+  /** For "Made on" under the PDF. */
+  timeZone?: string;
   /** Not about days: how it is now (stock, debts). */
   noDates?: boolean;
   branchName: string;
