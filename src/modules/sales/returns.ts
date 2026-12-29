@@ -6,6 +6,7 @@ import { fail } from "@/lib/api";
 import { can, canSeeBranch, toCurrentUser, type CurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { addAlert } from "@/lib/alerts";
+import { tellOwner } from "@/modules/outside-alerts/tell";
 import { isExpired } from "@/lib/batches";
 import { dayKey, localDayStart } from "@/lib/dates";
 import { db } from "@/lib/db";
@@ -201,7 +202,7 @@ async function tellMany(user: CurrentUser, branchId: string, many: number, timeZ
   const today = dayKey(new Date(), timeZone);
   const n = await db.saleReturn.count({ where: { userId: user.id, at: { gte: localDayStart(today, timeZone) } } });
   if (n < many) return;
-  await addAlert({
+  await tellOwner({
     type: "many_returns",
     level: "warn",
     title: `Many returns: ${user.name} took medicine back ${n} times today`,

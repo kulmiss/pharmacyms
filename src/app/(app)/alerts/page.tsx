@@ -37,7 +37,7 @@ export default function AlertsPage() {
     <div>
       <PageHeader
         title="Alerts"
-        sub="Late items, failed messages, Watchdog warnings and more."
+        sub="Low stock, expiry dates, money differences and more."
         actions={
           <Button
             variant="secondary"

@@ -5,6 +5,7 @@ import {
   Boxes,
   Building2,
   CalendarClock,
+  ChartColumn,
   ClipboardList,
   ClipboardPen,
   Factory,
@@ -96,6 +97,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Reports and alerts",
     items: [
+      { href: "/reports", label: "Reports", icon: ChartColumn, perm: "reports.view", feature: "reports" },
       { href: "/watchdog", label: "Watchdog", icon: ShieldAlert, perm: "watchdog.view", feature: "watchdog" },
       { href: "/activity", label: "Activity Log", icon: ScrollText, perm: "activity.view", feature: "activity" },
       { href: "/alerts", label: "Alerts", icon: Bell },

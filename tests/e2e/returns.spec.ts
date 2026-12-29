@@ -104,6 +104,22 @@ test("a cashier cancels a sale with the PIN of a manager; after that the cash bo
   await expect(page.getByTestId("difference")).toHaveText("The cash is right");
 });
 
+test("slow internet: nobody can save before the list of cash boxes is here", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.manager);
+  let letIn = () => {};
+  const wait = new Promise<void>((ok) => (letIn = ok));
+  await page.route("**/shifts/boxes*", async (r) => {
+    await wait;
+    await r.continue();
+  });
+  await page.goto("/money-out");
+  await page.getByRole("button", { name: "Write down money out" }).click();
+  const w = page.getByRole("dialog");
+  await expect(w.getByRole("button", { name: "Save" })).toBeDisabled();
+  letIn();
+  await expect(w.getByRole("button", { name: "Save" })).toBeEnabled();
+});
+
 test("money out: write it down, and take a wrong line back @phone", async ({ browser, contextOptions }) => {
   const what = `Tea ${Date.now()}`;
   const page = await loginAs(browser, PHONES.manager, contextOptions);

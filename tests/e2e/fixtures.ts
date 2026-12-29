@@ -4,8 +4,15 @@
 // the server for news), so the browser used more and more memory (about 11 GB after 57 tests). GitHub's test
 // computer then ran out of memory and stopped in the middle ("The runner has received a shutdown signal").
 import { test as base, expect } from "@playwright/test";
+import { Line } from "./line";
 
-export const test = base.extend<{ closeOwnWindows: void }>({
+export const test = base.extend<{ closeOwnWindows: void; line: Line }>({
+  /** An own cable to the system, for tests without internet. Open the pages with { baseURL: line.url }. */
+  line: async ({}, use) => {
+    const line = await new Line().open();
+    await use(line);
+    await line.cut();
+  },
   closeOwnWindows: [
     async ({ browser }, use) => {
       const before = new Set(browser.contexts());

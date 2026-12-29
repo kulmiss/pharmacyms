@@ -6,6 +6,7 @@ import { jobResults } from "@/modules/jobs";
 import { twilioReady } from "@/modules/messages/twilio";
 import { isOn } from "@/lib/features";
 import { telegramReady } from "@/modules/outside-alerts/telegram";
+import { WATCHDOG_TYPES } from "@/modules/outside-alerts/tell";
 import { backupStatus } from "@/lib/backup";
 
 // Watchdog page: strange activity + system health.
@@ -18,11 +19,7 @@ export const GET = route({ perm: "watchdog.view", feature: "watchdog" }, async (
   const [alerts, checks, slow, failedMsgs, dbSize] = await Promise.all([
     db.alert.findMany({
       where: {
-        AND: [
-          alertWhere(user),
-          { type: { in: ["watchdog", "money_diff", "health", "big_discount", "returns"] } },
-          { createdAt: { gte: since } },
-        ],
+        AND: [alertWhere(user), { type: { in: WATCHDOG_TYPES } }, { createdAt: { gte: since } }],
       },
       orderBy: { createdAt: "desc" },
       take: 200,

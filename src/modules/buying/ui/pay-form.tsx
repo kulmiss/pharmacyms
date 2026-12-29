@@ -5,7 +5,7 @@ import { Button, Checkbox, Field, Input, Modal, Select, Textarea, useToast } fro
 import { api, errorText } from "@/lib/client";
 import { BAD_NUMBER, typedNumber } from "@/lib/money";
 import { useFormKey } from "@/lib/use-form-key";
-import { CashBox } from "@/modules/sales/ui/cash-box";
+import { CashBox, type PickedBox } from "@/modules/sales/ui/cash-box";
 import type { PayKind } from "../rules";
 
 /** Write down a payment to a supplier: for one bill, or for the oldest bills. */
@@ -27,7 +27,7 @@ export function PayForm({
   const toast = useToast();
   const once = useFormKey();
   const [f, setF] = useState({ amount: owe > 0 ? String(owe) : "", way: "CASH|", number: "", note: "", more: false });
-  const [box, setBox] = useState<string | null>(null);
+  const [box, setBox] = useState<PickedBox>();
   const [busy, setBusy] = useState(false);
   const [kind, placeId] = f.way.split("|") as [PayKind, string];
   const amount = typedNumber(f.amount);
@@ -45,7 +45,7 @@ export function PayForm({
           number: f.number,
           note: f.note,
           more: f.more,
-          shiftId: box,
+          shiftId: kind === "CASH" ? box : null,
         },
         once,
       });
@@ -63,7 +63,7 @@ export function PayForm({
       title={`Payment to ${supplier.name}`}
       cancel
       footer={
-        <Button loading={busy} onClick={save}>
+        <Button loading={busy || (kind === "CASH" && box === undefined)} onClick={save}>
           Save payment
         </Button>
       }

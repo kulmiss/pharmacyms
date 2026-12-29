@@ -2,7 +2,8 @@
 import type { Register } from "@prisma/client";
 import { fail } from "@/lib/api";
 import type { CurrentUser } from "@/lib/auth";
-import { addAlert } from "@/lib/alerts";
+import { emailMoneyDiff } from "@/modules/email/alerts";
+import { tellOwner } from "@/modules/outside-alerts/tell";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { formatMoney, roundTo } from "@/lib/money";
@@ -100,8 +101,19 @@ export async function closeShift(reg: Register, worker: CurrentUser, data: z.out
   if (closed.first) {
     const diff = Number(closed.shift.difference);
     const money = moneyOf(await getSettings());
-    if (diff)
-      await addAlert({
+    if (diff) {
+      const branch = await db.branch.findUnique({ where: { id: s.branchId }, select: { name: true } });
+      emailMoneyDiff({
+        shiftId: s.id,
+        branchId: s.branchId,
+        branchName: branch?.name ?? "",
+        worker: s.userName,
+        counted: formatMoney(closed.shift.countedCash, money),
+        expected: formatMoney(closed.shift.expectedCash, money),
+        diff: formatMoney(diff, money),
+        note: closed.shift.note,
+      });
+      await tellOwner({
         type: "shift_diff",
         level: diff < 0 ? "danger" : "warn",
         title: `Cash difference: ${formatMoney(Math.abs(diff), money)} ${diff < 0 ? "too little" : "too much"}`,
@@ -111,6 +123,7 @@ export async function closeShift(reg: Register, worker: CurrentUser, data: z.out
         permission: "shifts.view",
         key: `shift|${s.id}`,
       });
+    }
     await logActivity({
       user: worker,
       action: "shift.close",

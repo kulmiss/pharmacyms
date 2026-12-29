@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { EMAIL_KINDS, kindsFor } from "@/modules/email/kinds";
 import { buttonTo, LOGO_ID, makeEmail, type Part } from "@/modules/email/look";
 import { providerOf } from "@/modules/email/providers";
+import { changeText, dueReports, linesPart } from "@/modules/email/reports";
 import { mailProblem } from "@/modules/email/smtp";
 import { READY_ROLES } from "@/lib/permissions";
 
@@ -31,6 +32,40 @@ describe("who gets which email", () => {
   });
   it("only safety emails are always on", () => {
     expect(EMAIL_KINDS.filter((k) => k.always).map((k) => k.key)).toEqual(["system", "login"]);
+  });
+});
+
+describe("when a report is due", () => {
+  const at = (iso: string, calendar: "gregorian" | "ethiopian" = "gregorian") =>
+    dueReports(new Date(iso), "Africa/Nairobi", calendar);
+  const kindsAt = (iso: string) => at(iso).map((d) => d.kind);
+
+  it("nothing before 7:00 in Kenya (04:00 UTC)", () => {
+    expect(at("2027-02-01T03:59:00Z")).toEqual([]);
+    expect(kindsAt("2027-02-01T04:00:00Z")).toEqual(["morning", "weekly", "monthly"]);
+  });
+  it("the morning report is about yesterday, the weekly one about Monday to Sunday, the monthly one about the whole month", () => {
+    expect(at("2027-02-01T05:00:00Z")).toEqual([
+      { kind: "morning", key: "morning:2027-02-01", from: "2027-01-31", to: "2027-01-31" },
+      { kind: "weekly", key: "weekly:2027-02-01", from: "2027-01-25", to: "2027-01-31" },
+      { kind: "monthly", key: "monthly:2027-02-01", from: "2027-01-01", to: "2027-01-31" },
+    ]);
+  });
+  it("the computer was off: weekly until Wednesday, monthly until day 5, with the same key (so never two times)", () => {
+    expect(kindsAt("2027-02-03T10:00:00Z")).toEqual(["morning", "weekly", "monthly"]);
+    expect(at("2027-02-03T10:00:00Z")[1].key).toBe("weekly:2027-02-01");
+    expect(at("2027-02-05T10:00:00Z").map((d) => d.key)).toEqual(["morning:2027-02-05", "monthly:2027-02-01"]);
+    expect(kindsAt("2027-02-06T10:00:00Z")).toEqual(["morning"]);
+  });
+  it("Ethiopian calendar: the month is the Ethiopian month", () => {
+    // 1 Yekatit 2019 = 8 February 2027. Tir is 9 January to 7 February.
+    expect(at("2027-02-08T05:00:00Z", "ethiopian").find((d) => d.kind === "monthly")).toEqual({
+      kind: "monthly",
+      key: "monthly:2027-02-08",
+      from: "2027-01-09",
+      to: "2027-02-07",
+    });
+    expect(at("2027-02-01T05:00:00Z", "ethiopian").some((d) => d.kind === "monthly")).toBe(false);
   });
 });
 
@@ -70,6 +105,23 @@ describe("the look of an email", () => {
     expect(buttonTo("Open", "/x", "https://pharmacy.example/")).toEqual([
       { kind: "button", label: "Open", url: "https://pharmacy.example/x" },
     ]);
+  });
+  it("more or less than before is said in words too, not only with a color", () => {
+    const c = (now: number, before: number, how: "count" | "percent") => changeText(now, before, "the day before", how);
+    expect(c(110, 100, "percent")).toMatchObject({ tone: "good", text: expect.stringContaining("10% more") });
+    expect(c(60, 100, "percent")).toMatchObject({ tone: "bad", text: expect.stringContaining("40% less") });
+    expect(c(5, 0, "percent")!.text).not.toMatch(/Infinity|NaN|%/); // nothing before: no percent
+    expect(c(7, 28, "count")).toMatchObject({ tone: "bad", text: expect.stringContaining("21 less") });
+    expect(c(7, 7, "count")).toMatchObject({ tone: "same" });
+  });
+  it("200 branches: the email shows 12, says how many more, keeps the total, and stays small", () => {
+    const list = Array.from({ length: 200 }, (_, i) => ({ name: `Branch ${i}`, sub: "1 sent", values: ["1,000 KES"] }));
+    const part = linesPart("Branches", list, true, ["200,000 KES"]) as Extract<Part, { kind: "lines" }>;
+    expect(part.list).toHaveLength(12);
+    expect(part.more).toContain("188 more");
+    const { html } = makeEmail(page([part]));
+    expect(html).toContain("200,000");
+    expect(html.length).toBeLessThan(15_000); // Gmail cuts an email at 102 KB
   });
 });
 

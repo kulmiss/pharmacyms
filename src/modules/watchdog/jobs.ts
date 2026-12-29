@@ -7,7 +7,7 @@ import { getSettings } from "@/lib/settings";
 import { addAlert } from "@/lib/alerts";
 import { dayKey } from "@/lib/dates";
 import { takeStats } from "@/lib/health";
-import { sendTelegram, telegramReady } from "@/modules/outside-alerts/telegram";
+import { tellOwner } from "@/modules/outside-alerts/tell";
 
 /** Looks for strange activity. Runs every 15 minutes, looks back a bit more so nothing is missed. */
 export async function watchdogCheck() {
@@ -16,13 +16,7 @@ export async function watchdogCheck() {
   const recent = new Date(Date.now() - 30 * 60000);
   const found: string[] = [];
   const perm = "watchdog.view";
-  // Big discounts and locked accounts also go to the owner's phone (Telegram),
-  // one time each, when the alert is new. On or off: Settings > Rules.
   const settings = await getSettings();
-  const phone = async (isNew: boolean, title: string, body: string) => {
-    if (isNew && settings.watchOnTelegram && (await telegramReady()))
-      await sendTelegram(`🔔 ${settings.branding.name}: ${title}\n${body}`);
-  };
 
   // 1. Many cancels by one person in a day
   const cancels = await db.activityLog.groupBy({
@@ -84,7 +78,7 @@ export async function watchdogCheck() {
     found.push("locked");
     const title = `Account locked: ${u.name}`;
     const text = "Too many wrong passwords. Someone may be guessing the password.";
-    const isNew = await addAlert({
+    await tellOwner({
       type: "watchdog",
       level: "warn",
       permission: perm,
@@ -94,7 +88,6 @@ export async function watchdogCheck() {
       body: text,
       link: "/workers",
     });
-    await phone(isNew, title, text);
   }
   return found.length ? found.join(", ") : "all good";
 }

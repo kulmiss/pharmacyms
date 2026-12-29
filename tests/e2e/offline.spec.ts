@@ -77,11 +77,12 @@ const newPage = async (ctx: BrowserContext, old?: Page) => {
 
 test("no internet, the browser closes in the middle of a sale: PIN, sell, close the shift, send later", async ({
   browser,
+  line,
 }) => {
   test.slow();
   await setPin(PHONES.cashier);
   const p = await newProduct();
-  let page = await loginAs(browser, PHONES.cashier);
+  let page = await loginAs(browser, PHONES.cashier, { baseURL: line.url });
   const ctx = page.context();
   await counter(page);
   const letter = /\(([A-Z]+)\)/.exec((await page.getByText(/^Main Street · /).textContent())!)![1];
@@ -89,7 +90,7 @@ test("no internet, the browser closes in the middle of a sale: PIN, sell, close 
   await page.getByTestId("find").fill(p.name);
   await page.getByTestId("find").press("Enter");
   await expect(page.getByTestId("cart-line")).toHaveCount(1);
-  await ctx.setOffline(true);
+  await line.cut(ctx);
   page = await newPage(ctx, page);
   await page.goto("/sell");
   await expect(page.getByRole("heading", { name: "Sell without internet" })).toBeVisible();
@@ -119,7 +120,7 @@ test("no internet, the browser closes in the middle of a sale: PIN, sell, close 
   await page.getByRole("button", { name: "OK" }).click();
   expect(await stockOf(p.id)).toBe(990);
 
-  await ctx.setOffline(false);
+  await line.mend(ctx);
   await expect(page.getByText("The internet is back.")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 20_000 });
   expect(await stockOf(p.id)).toBe(970);
@@ -133,30 +134,31 @@ test("no internet, the browser closes in the middle of a sale: PIN, sell, close 
 
 test("a manager starts with a PIN that the computer cannot check: the server finds the wrong one", async ({
   browser,
+  line,
 }) => {
   test.slow();
   const p = await newProduct();
-  let page = await loginAs(browser, PHONES.manager);
+  let page = await loginAs(browser, PHONES.manager, { baseURL: line.url });
   const ctx = page.context();
   await counter(page);
-  await ctx.setOffline(true);
+  await line.cut(ctx);
   page = await newPage(ctx, page);
   await page.goto("/");
   await expect(page.getByText("The system checks your PIN when the internet is back.")).toBeVisible();
   await start(page, "7391");
   await sellOne(page, p.name);
   const number = /Sale (\S+)/.exec((await page.getByText(/^Sale .* is saved$/).textContent())!)![1];
-  await ctx.setOffline(false);
+  await line.mend(ctx);
   await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 30_000 });
   const list = await call(await login(PHONES.manager), "GET", `/sales?page=1&only=problem&q=${number}`);
   expect(list.data.total).toBe(1);
 });
 
-test("a big discount without internet: the PIN goes with the sale", async ({ browser }) => {
+test("a big discount without internet: the PIN goes with the sale", async ({ browser, line }) => {
   const p = await newProduct();
-  const page = await loginAs(browser, PHONES.cashier);
+  const page = await loginAs(browser, PHONES.cashier, { baseURL: line.url });
   await counter(page);
-  await page.context().setOffline(true);
+  await line.cut(page.context());
   await page.getByTestId("find").fill(p.name);
   await page.getByTestId("find").press("Enter");
   await page.keyboard.press("F8");
@@ -169,18 +171,18 @@ test("a big discount without internet: the PIN goes with the sale", async ({ bro
   await page.getByTestId("pay").click();
   await page.getByTestId("finish").click();
   const number = /Sale (\S+)/.exec((await page.getByText(/^Sale .* is saved$/).textContent())!)![1];
-  await page.context().setOffline(false);
+  await line.mend(page.context());
   await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 20_000 });
   const list = await call(await login(PHONES.manager), "GET", `/sales?page=1&q=${number}`);
   expect(list.data.sales[0]).toMatchObject({ discount: 1.1, problem: false });
 });
 
-test("waiting sales in a file: a manager adds it on another computer", async ({ browser }) => {
+test("waiting sales in a file: a manager adds it on another computer", async ({ browser, line }) => {
   test.slow();
   const p = await newProduct();
-  const page = await loginAs(browser, PHONES.cashier);
+  const page = await loginAs(browser, PHONES.cashier, { baseURL: line.url });
   await counter(page);
-  await page.context().setOffline(true);
+  await line.cut(page.context());
   await sellOne(page, p.name);
   const [down] = await Promise.all([
     page.waitForEvent("download"),
@@ -194,7 +196,7 @@ test("waiting sales in a file: a manager adds it on another computer", async ({ 
   await expect(boss.getByRole("dialog")).toContainText("1 sale is added.");
   expect(await stockOf(p.id)).toBe(990);
   // The old computer comes back: nothing is saved two times.
-  await page.context().setOffline(false);
+  await line.mend(page.context());
   await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 20_000 });
   expect(await stockOf(p.id)).toBe(990);
 });
@@ -224,34 +226,35 @@ test("two windows: only one sells, and the other one can take over", async ({ br
 
 test("log out without internet: the login really ends when the internet is back; other pages show what waits", async ({
   browser,
+  line,
 }) => {
   test.slow();
   const p = await newProduct();
-  let page = await loginAs(browser, PHONES.cashier);
+  let page = await loginAs(browser, PHONES.cashier, { baseURL: line.url });
   const ctx = page.context();
   // An own login: this test really ends it, and the other tests share theirs.
   const own = (await loginWithCode(PHONES.cashier)).data.token as string;
   await ctx.addCookies([{ name: "pms_session", value: own, url: test.info().project.use.baseURL!, httpOnly: true }]);
   await counter(page);
-  await ctx.setOffline(true);
+  await line.cut(ctx);
   await sellOne(page, p.name);
   await page.getByRole("button", { name: /My account/ }).click();
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page.getByRole("heading", { name: "Sell without internet" })).toBeVisible();
   await expect(page.getByText(/1 sale waits here/)).toBeVisible();
-  await ctx.setOffline(false);
+  await line.mend(ctx);
   page = await newPage(ctx, page);
   await page.goto("/sell");
   await expect(page).toHaveURL(/\/login/);
   expect(await stockOf(p.id)).toBe(1000);
 });
 
-test("another worker starts with a PIN: later this person logs in with the own name", async ({ browser }) => {
+test("another worker starts with a PIN: later this person logs in with the own name", async ({ browser, line }) => {
   test.slow();
   await setPin(PHONES.cashier);
   await setPin(PHONES.pharmacist);
   const p = await newProduct();
-  let page = await loginAs(browser, PHONES.pharmacist);
+  let page = await loginAs(browser, PHONES.pharmacist, { baseURL: line.url });
   const ctx = page.context();
   await counter(page);
   // The cashier uses the same computer, and is logged in when the internet stops.
@@ -259,7 +262,7 @@ test("another worker starts with a PIN: later this person logs in with the own n
   await ctx.addCookies([{ name: "pms_session", value: own, url: test.info().project.use.baseURL!, httpOnly: true }]);
   await page.reload();
   await expect(page.getByText(/This shift belongs to/)).toBeVisible();
-  await ctx.setOffline(true);
+  await line.cut(ctx);
   page = await newPage(ctx, page);
   await page.goto("/sell");
   await page.getByLabel("Your name").selectOption({ index: 1 });
@@ -268,7 +271,7 @@ test("another worker starts with a PIN: later this person logs in with the own n
   await start(page);
   await sellOne(page, p.name);
   const number = /Sale (\S+)/.exec((await page.getByText(/^Sale .* is saved$/).textContent())!)![1];
-  await ctx.setOffline(false);
+  await line.mend(ctx);
   await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 30_000 });
   const list = await call(await login(PHONES.manager), "GET", `/sales?page=1&q=${number}`);
   expect(list.data.sales[0]).toMatchObject({ userName: name, problem: false });
@@ -276,12 +279,12 @@ test("another worker starts with a PIN: later this person logs in with the own n
   await expect(page).toHaveURL(/\/login/);
 });
 
-test("no internet, on a phone @phone", async ({ browser, contextOptions }) => {
+test("no internet, on a phone @phone", async ({ browser, line, contextOptions }) => {
   await setPin(PHONES.cashier);
-  let page = await loginAs(browser, PHONES.cashier, contextOptions);
+  let page = await loginAs(browser, PHONES.cashier, { ...contextOptions, baseURL: line.url });
   const ctx = page.context();
   await counter(page);
-  await ctx.setOffline(true);
+  await line.cut(ctx);
   page = await newPage(ctx, page);
   await page.goto("/sell");
   await noSideScroll(page);
@@ -290,38 +293,38 @@ test("no internet, on a phone @phone", async ({ browser, contextOptions }) => {
   await noSideScroll(page);
 });
 
-test("the computer is switched off and on", async ({ browser }) => {
+test("the computer is switched off and on", async ({ browser, line }) => {
   test.slow();
   await setPin(PHONES.cashier);
   const p = await newProduct();
   const dir = mkdtempSync(join(tmpdir(), "counter-"));
-  const open = async (offline: boolean) => {
+  const open = async () => {
     const type = (browser as Browser).browserType();
     const ctx = await type.launchPersistentContext(dir, {
-      baseURL: process.env.TEST_BASE_URL ?? "http://localhost:3100",
+      baseURL: line.url,
       executablePath: type.name() === "chromium" ? process.env.PW_CHROMIUM_PATH : undefined,
-      offline,
     });
     return { ctx, page: ctx.pages()[0] ?? (await ctx.newPage()) };
   };
   try {
-    let { ctx, page } = await open(false);
+    let { ctx, page } = await open();
     await page.goto("/login");
     await page.getByLabel(/Phone/).fill(PHONES.cashier);
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Log in" }).click();
     await page.waitForURL((u) => !u.pathname.startsWith("/login"));
     await counter(page);
-    await ctx.setOffline(true);
+    await line.cut(ctx);
     await sellOne(page, p.name);
     await ctx.close();
-    ({ ctx, page } = await open(true));
+    ({ ctx, page } = await open());
     await page.goto("/sell");
     await start(page);
     await expect(page.getByText(/1 waits on this computer/)).toBeVisible();
     await sellOne(page, p.name);
     await ctx.close();
-    ({ ctx, page } = await open(false));
+    await line.mend();
+    ({ ctx, page } = await open());
     await page.goto("/sell"); // online again: the normal page
     await expect.poll(() => stockOf(p.id), { timeout: 30_000 }).toBe(980);
     await ctx.close();

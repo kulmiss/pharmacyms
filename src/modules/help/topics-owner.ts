@@ -4,6 +4,59 @@ import type { HelpTopic } from "./types";
 
 export const OWNER_TOPICS: HelpTopic[] = [
   {
+    id: "reports",
+    part: "role",
+    perm: ["reports.view"],
+    feature: "reports",
+    title: "Reports: sales, profit, stock, tax",
+    sub: "20 reports, for any days and any branch.",
+    page: { href: "/reports", label: "Open Reports" },
+    blocks: [
+      {
+        steps: [
+          "Pick a report on the left. On a phone, pick it in the list on top.",
+          "Pick the dates, and the branch if you see all branches.",
+          'Press "Excel" or "PDF" to save it. You see the buttons only if your role may download.',
+        ],
+      },
+      {
+        words: [
+          ["Net sales", "What was sold, minus what customers brought back."],
+          ["Profit", "Net sales without tax, minus the buying price of the products."],
+          ["Returns", "They count on the day the customer came back, not on the day of the sale."],
+          ["Cancelled sales", "They do not count in any total. They have an own report."],
+          ["Slow products", "They take your money and do not sell. Buy less of them."],
+        ],
+      },
+      { tip: "A computer without internet sends its sales later. Then the numbers of that day still change." },
+      { warn: "The tax report shows your numbers. Ask a local expert how to send them to the tax office." },
+    ],
+  },
+  {
+    id: "emails",
+    part: "role",
+    perm: ["reports.view"],
+    feature: "reports",
+    title: "Reports by email",
+    sub: "Every morning at 7:00: yesterday, with the problems first.",
+    blocks: [
+      {
+        words: [
+          ["Every morning", "The sales of yesterday, what needs you now, and the best products."],
+          ["Every Monday", "The numbers of last week. For the owner and the accountant."],
+          ["Day 1 of the month", "The money and the tax of last month. For the owner and the accountant."],
+          ["At once", "When the cash of a shift is not right."],
+        ],
+      },
+      {
+        steps: ['Press your name on top, then "My emails".', "Type your email address, and pick what you want to get."],
+      },
+      {
+        p: "A manager gets the numbers of the own branch. The Excel and PDF files come only if the role may download.",
+      },
+    ],
+  },
+  {
     id: "unlock",
     part: "role",
     perm: ["users.unlock", "users.view"],

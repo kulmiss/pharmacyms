@@ -108,7 +108,7 @@ function partHtml(p: Part, color: string): string {
       return `${TABLE} style="table-layout:fixed;margin:24px 0 0;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE};"><tr>${p.list
         .map(
           (n) =>
-            `<td valign="top" style="padding:14px 6px 14px 0;">${small(esc(n.label))}<div style="font-size:24px;line-height:32px;font-weight:700;">${money(n.value, 13)}</div>${change(n.change)}</td>`,
+            `<td valign="top" style="padding:14px 6px 14px 0;">${small(esc(n.label))}<div style="font-size:${n.value.length > 11 ? 18 : 24}px;line-height:32px;font-weight:700;white-space:nowrap;">${money(n.value, 13)}</div>${change(n.change)}</td>`,
         )
         .join("")}</tr></table>`;
     case "todo":

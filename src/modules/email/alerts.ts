@@ -50,7 +50,7 @@ export const emailMoneyDiff = (p: {
             ...(p.note ? [["Note", p.note] as [string, string]] : []),
           ],
         },
-        ...buttonTo("Open the shift", `/shifts?open=${p.shiftId}`),
+        ...buttonTo("Open the shift", `/shifts/${p.shiftId}`),
       ],
     });
   });

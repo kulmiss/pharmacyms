@@ -210,12 +210,12 @@ test("expired and out of stock: a clear warning, and the same medicine from anot
   expect(await stockOf(same.id)).toBe(344);
 });
 
-test("the internet stops: the sale is kept here and sent later, one time", async ({ browser }) => {
+test("the internet stops: the sale is kept here and sent later, one time", async ({ browser, line }) => {
   test.slow();
   const p = await newProduct();
-  const page = await counter(browser);
+  const page = await counter(browser, { baseURL: line.url });
   await add(page, p.name);
-  await page.context().setOffline(true);
+  await line.cut(page.context());
   await page.getByTestId("pay").click();
   await page.getByTestId("finish").click();
   await paid(page);
@@ -229,14 +229,15 @@ test("the internet stops: the sale is kept here and sent later, one time", async
   await find(page).fill(p.name);
   await expect(page.getByTestId("result")).toContainText("3 boxes, 2 strips, 5 pills");
   expect(await stockOf(p.id)).toBe(345);
-  await page.context().setOffline(false);
+  await line.mend(page.context());
   await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 20_000 });
   expect(await stockOf(p.id)).toBe(325);
 });
 
 test("the answer of the server gets lost: still only one sale", async ({ browser }) => {
   const p = await newProduct();
-  const page = await counter(browser);
+  // Safari lets a test stop a request only when the page has no service worker.
+  const page = await counter(browser, { serviceWorkers: "block" });
   await add(page, p.name);
   // The server saves the sale, but the computer never hears it.
   let lost = 0;

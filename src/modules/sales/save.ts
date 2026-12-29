@@ -5,6 +5,7 @@ import type { Batch, Register, Sale } from "@prisma/client";
 import { fail } from "@/lib/api";
 import { can, type CurrentUser } from "@/lib/auth";
 import { addAlert } from "@/lib/alerts";
+import { tellOwner } from "@/modules/outside-alerts/tell";
 import { logActivity } from "@/lib/activity";
 import { isExpired, takeFrom } from "@/lib/batches";
 import { dayKey } from "@/lib/dates";
@@ -350,7 +351,7 @@ async function tellActivity(
       summary: `Saw the red warning and sold expired products: ${expired.map((l) => fullName(products.get(l.productId)!)).join(", ")} (${sale.number})`,
     });
   if (expired.length)
-    await addAlert({
+    await tellOwner({
       type: "expired_sold",
       level: "danger",
       title: `Expired product sold: ${fullName(products.get(expired[0].productId)!)}${expired.length > 1 ? ` and ${expired.length - 1} more` : ""}`,
@@ -363,7 +364,7 @@ async function tellActivity(
   const { bigDiscount, pharmacy } = await getSettings();
   const off = Number(sale.subtotal) ? (Number(sale.discount) / Number(sale.subtotal)) * 100 : 0;
   if (off > bigDiscount)
-    await addAlert({
+    await tellOwner({
       type: "big_discount",
       level: "warn",
       title: `Big discount: ${Math.round(off)}% (${formatMoney(sale.discount, { currency: sale.currency, decimals: pharmacy.decimals })})`,

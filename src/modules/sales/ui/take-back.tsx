@@ -11,7 +11,7 @@ import { formatStock } from "@/lib/units";
 import { useFormKey } from "@/lib/use-form-key";
 import { QtyBoxes, readQty, toQtyText, type QtyText } from "@/modules/stock/ui/qty";
 import type { GET as ReturnGet } from "@/app/api/v1/sales/[id]/return/route";
-import { CashBox } from "./cash-box";
+import { CashBox, type PickedBox } from "./cash-box";
 import { ManagerYes } from "./manager-yes";
 
 /** A customer brings medicine back. The products wait after this: a pharmacist decides if they go on sale again. */
@@ -31,7 +31,7 @@ export function TakeBack({
   const [qty, setQty] = useState<Record<string, QtyText>>({});
   const [reason, setReason] = useState("");
   const [allCash, setAllCash] = useState(false);
-  const [box, setBox] = useState<string | null>(null);
+  const [box, setBox] = useState<PickedBox>();
   const [yes, setYes] = useState({ id: "", pin: "" });
   const [busy, setBusy] = useState(false);
   const lines = (data?.lines ?? []).map((l) => ({ ...l, n: readQty(qty[l.id] ?? {}, l.units) ?? 0 }));
@@ -82,7 +82,7 @@ export function TakeBack({
       footer={
         !!data &&
         !data.stop && (
-          <Button loading={busy} onClick={save} disabled={!total && !good.length}>
+          <Button loading={busy || (needBox && box === undefined)} onClick={save} disabled={!total && !good.length}>
             {total ? `Give ${cash(total)} back` : "Take back"}
           </Button>
         )

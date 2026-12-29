@@ -42,8 +42,8 @@ test("the owner adds a product with box, strip, pill and changes a price @phone"
   await page.getByRole("button", { name: "Change", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Price (KES)").nth(1).fill("12.50");
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("12.50 KES").first()).toBeVisible();
-  await expect(page.getByText("11 KES").first()).toBeVisible(); // the old price, in the history
+  await expect(see(page, "12.50 KES")).toBeVisible();
+  await expect(see(page, "11 KES")).toBeVisible(); // the old price, in the history
 });
 
 test("a big unit that costs more than its parts gives a warning", async ({ browser }) => {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCanOpen } from "@/components/can-open";
 import { NAV } from "@/components/nav";
 import { useApp } from "@/components/app-context";
+import { Today } from "./today";
 import { Alert, PageHeader, clsx } from "@/components/ui";
 
 const TONES = [
@@ -15,7 +16,7 @@ const TONES = [
 
 // Home page. Every person sees the pages of the own role.
 export default function HomeView() {
-  const { user, branding } = useApp();
+  const { user, branding, on } = useApp();
   const canOpen = useCanOpen();
   const pages = NAV.flatMap((g) => g.items).filter(
     (i) => !["/", "/alerts", "/help"].includes(i.href) && canOpen(i.href),
@@ -27,6 +28,11 @@ export default function HomeView() {
         subOnPhone
         sub={`${user.roleName} · ${user.branchName ?? branding.name}`}
       />
+      {on("dashboard") && (
+        <div className="mb-6">
+          <Today />
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {pages.map((p, i) => (
           <Link

@@ -24,7 +24,7 @@ import { api, errorText } from "@/lib/client";
 import { BAD_NUMBER, typedNumber } from "@/lib/money";
 import { useFormKey } from "@/lib/use-form-key";
 import { useServerTable } from "@/lib/use-server-table";
-import { CashBox } from "@/modules/sales/ui/cash-box";
+import { CashBox, type PickedBox } from "@/modules/sales/ui/cash-box";
 import type { GET as MoneyGet } from "@/app/api/v1/money-out/route";
 
 type Row = ApiData<typeof MoneyGet>["rows"][number];
@@ -158,7 +158,7 @@ function AddWindow({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
   const toast = useToast();
   const once = useFormKey();
   const [f, setF] = useState({ kind: "COST", amount: "", reason: "" });
-  const [box, setBox] = useState<string | null>(null);
+  const [box, setBox] = useState<PickedBox>();
   const [busy, setBusy] = useState(false);
   const save = async () => {
     const amount = typedNumber(f.amount);
@@ -181,7 +181,7 @@ function AddWindow({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
       title="Money out"
       cancel
       footer={
-        <Button loading={busy} onClick={save}>
+        <Button loading={busy || box === undefined} onClick={save}>
           Save
         </Button>
       }
