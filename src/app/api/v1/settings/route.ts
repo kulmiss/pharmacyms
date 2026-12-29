@@ -8,6 +8,7 @@ import { SettingsSchema } from "@/modules/settings/rules";
 import { emailAccountant } from "@/modules/email/alerts";
 import { logActivity } from "@/lib/activity";
 import { can } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { settingName } from "@/lib/activity-names";
 
 export const GET = route({ perm: ["settings.manage", "tax.manage"] }, async () => ({
@@ -37,6 +38,10 @@ export const PATCH = route({ perm: ["settings.manage", "tax.manage"] }, async ({
           k === "tax" ? "You are not allowed to change the tax." : "You are not allowed to change the settings.",
         );
   }
+  // The old sales are in the old kind of money. With another one, all reports would add up different things.
+  const [was, now] = [before.pharmacy, data.pharmacy];
+  if (now && (now.currency !== was.currency || now.decimals !== was.decimals) && (await db.sale.count({ take: 1 })))
+    fail(409, "There are sales already, so the kind of money cannot change any more.", "currency");
   // A name of a mobile money service or bank that was used stays in the old sales, so its line can only be turned off.
   if (data.payments)
     for (const kind of ["mobile", "bank"] as const)

@@ -1,0 +1,331 @@
+// The selling page, used like a real cashier: keyboard, payment, hold, manager, expired products, and no internet.
+import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
+import { test, expect } from "./fixtures";
+import { branch, call, login } from "../api/helpers";
+import { loginAs, noSideScroll, PASSWORD, PHONES, see } from "./helpers";
+
+const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+/** A product in Main Street: box 100, strip 11, pill 1.20. */
+async function newProduct(
+  more: { name?: string; generic?: string; paper?: boolean; expiry?: string; qty?: number } = {},
+) {
+  const name = more.name ?? `Sellable ${unique()}`;
+  const barcode = `9${Math.random().toString().slice(2, 14).padEnd(12, "0")}`;
+  const r = await call(await login(PHONES.owner), "POST", "/products", {
+    name,
+    generic: more.generic ?? "",
+    needsPaper: !!more.paper,
+    units: [
+      { name: "box", size: 100, price: 100, barcode },
+      { name: "strip", size: 10, price: 11 },
+      { name: "pill", size: 1, price: 1.2 },
+    ],
+  });
+  expect(r.status, JSON.stringify(r.data)).toBe(200);
+  const id = r.data.product.id as string;
+  if (more.qty !== 0) {
+    const d = await call(await login(PHONES.manager), "POST", "/deliveries", {
+      kind: "START",
+      lines: [
+        {
+          productId: id,
+          unitSize: 1,
+          qty: more.qty ?? 345,
+          cost: 0.6,
+          batchNo: "E1",
+          expiry: more.expiry ?? "2099-01-31",
+        },
+      ],
+    });
+    expect(d.status, JSON.stringify(d.data)).toBe(200);
+  }
+  return { id, name, barcode };
+}
+const stockOf = async (id: string) => {
+  const main = (await branch("Main Street")).id;
+  const r = await call(await login(PHONES.manager), "GET", `/stock/product/${id}?branchId=${main}`);
+  return (r.data.batches as { qty: number }[]).reduce((n, b) => n + b.qty, 0);
+};
+/** A new computer with an open shift. */
+async function counter(browser: Browser, options?: BrowserContextOptions, who = PHONES.cashier): Promise<Page> {
+  const page = await loginAs(browser, who, options);
+  await page.goto("/sell");
+  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByLabel(/Money in the cash box now/).fill("100");
+  await page.getByRole("button", { name: "Open the shift" }).click();
+  await expect(page.getByTestId("find")).toBeVisible();
+  return page;
+}
+const find = (page: Page) => page.getByTestId("find");
+async function add(page: Page, name: string) {
+  await find(page).fill(name);
+  await expect(page.getByTestId("result").first()).toContainText(name);
+  await find(page).press("Enter");
+  await expect(page.getByTestId("cart-line").filter({ hasText: name })).toBeVisible();
+}
+const paid = (page: Page) => expect(page.getByText(/^Sale [A-Z]+-\d{6} is saved$/)).toBeVisible();
+
+test("a whole sale with the keyboard, the receipt, and closing the shift", async ({ browser }) => {
+  test.slow();
+  const word = `qz${unique().slice(-8)}`;
+  const p = await newProduct({ name: `Kwikmed ${word}` });
+  const page = await counter(browser);
+  // Typing works at once, without a click. One letter is wrong.
+  await page.keyboard.type(`kwikmde ${word}`);
+  await expect(page.getByTestId("result")).toHaveCount(1);
+  await page.keyboard.press("Enter"); // a strip
+  await page.keyboard.press("+"); // two strips
+  await expect(page.getByTestId("total")).toHaveText("22 KES");
+  await page.keyboard.type(p.name);
+  await page.keyboard.press("ArrowRight"); // the next smaller unit: pill
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("F2");
+  await page.keyboard.type("4");
+  await expect(page.getByTestId("total")).toHaveText("26.80 KES");
+  await page.keyboard.press("F9");
+  await page.keyboard.type("50");
+  await expect(page.getByText("23.20 KES")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await paid(page);
+  await expect(page.getByTestId("change")).toHaveText("23.20 KES");
+  expect(await stockOf(p.id)).toBe(321);
+
+  await page.getByRole("button", { name: "Print the receipt" }).click();
+  const receipt = page.frameLocator("iframe[data-receipt]").locator("body");
+  await expect(receipt).toContainText("26.80 KES");
+  await expect(receipt).toContainText("Demo Pharmacy");
+  await expect(receipt).toContainText("DEMO-0001");
+  // The paper is as long as the receipt, not a whole page.
+  const size = await page.frameLocator("iframe[data-receipt]").locator("style").last().textContent();
+  expect(size).toMatch(/size:80mm (8|9|1\d)\dmm/);
+
+  // 100 at the start + 26.80 sold. The cashier does not see the right number before counting.
+  await page.getByRole("button", { name: "Close the shift" }).click();
+  const box = page.getByRole("dialog");
+  await expect(box).not.toContainText("126.80");
+  await box.getByLabel(/Count all the money/).fill("125");
+  await box.getByRole("button", { name: "Close the shift" }).click();
+  await expect(page.getByTestId("difference")).toHaveText("1.80 KES too little");
+  await page.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByRole("heading", { name: "Open your shift" })).toBeVisible();
+});
+
+test("by touch: units, split payment, hold, and the open sale stays after a reload @phone", async ({
+  browser,
+  contextOptions,
+}) => {
+  test.slow();
+  const p = await newProduct({ paper: true });
+  const page = await counter(browser, contextOptions);
+  await find(page).fill(p.name);
+  await page.getByTestId("result").getByRole("button", { name: /^box/ }).click();
+  await expect(page.getByTestId("total")).toHaveText("100 KES");
+  await page.getByRole("button", { name: "One more" }).click();
+  await expect(page.getByTestId("total")).toHaveText("200 KES");
+  await noSideScroll(page);
+  await page.reload();
+  await expect(page.getByTestId("total")).toHaveText("200 KES");
+
+  await page.getByRole("button", { name: "Hold", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Hold" }).click();
+  await expect(page.getByTestId("cart-line")).toHaveCount(0);
+  await page.getByRole("button", { name: "On hold (1)" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByTestId("total")).toHaveText("200 KES");
+
+  await page.getByTestId("pay").click();
+  const box = page.getByRole("dialog");
+  await expect(box).toContainText("Look at the doctor's paper");
+  await box.getByRole("button", { name: "Demo Mobile Money" }).click();
+  await box.getByLabel("How much").fill("150");
+  await box.getByTestId("finish").click();
+  await expect(box).toContainText("Please type the payment number");
+  await box.getByLabel("Payment number").fill("QX1");
+  await box.getByTestId("given").fill("60");
+  await expect(box).toContainText("10 KES");
+  await noSideScroll(page);
+  await box.getByTestId("finish").click();
+  await paid(page);
+  expect(await stockOf(p.id)).toBe(145);
+
+  // The sale is in the list, with both payments.
+  await page.goto("/sales");
+  await see(page, /^[A-Z]+-\d{6}$/).click();
+  await expect(see(page, "Demo Mobile Money")).toBeVisible();
+  await expect(see(page, /gave 60 KES and got 10 KES back/)).toBeVisible();
+  await noSideScroll(page);
+});
+
+test("a big discount: the manager types the PIN, the cashier stays logged in", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await counter(browser);
+  await add(page, p.name);
+  await page.keyboard.press("F8");
+  const box = page.getByRole("dialog");
+  await box.getByRole("textbox", { name: "Discount" }).fill("10");
+  await box.getByRole("combobox", { name: "Manager" }).selectOption({ label: "Mark Manager" });
+  await box.getByLabel("PIN of the manager").fill("1111");
+  await box.getByRole("button", { name: "Manager says yes" }).click();
+  await expect(box).toContainText("The PIN is wrong");
+  await box.getByLabel("PIN of the manager").fill("2580");
+  await box.getByRole("button", { name: "Manager says yes" }).click();
+  await expect(box).toHaveCount(0);
+  await expect(page.getByText("Mark Manager said yes")).toBeVisible();
+  // One more product: the yes was for the old sum, so the manager is asked again.
+  await page.getByRole("button", { name: "One more" }).click();
+  await expect(page.getByText("Mark Manager said yes")).toHaveCount(0);
+  await page.getByTestId("pay").click();
+  await box.getByRole("combobox", { name: "Manager" }).selectOption({ label: "Mark Manager" });
+  await box.getByLabel("PIN of the manager").fill("2580");
+  await page.keyboard.press("Enter");
+  // Pay was pressed before, so the payment opens by itself.
+  await expect(page.getByTestId("to-pay")).toHaveText("19.80 KES");
+  await page.keyboard.press("Enter");
+  await paid(page);
+});
+
+test("expired and out of stock: a clear warning, and the same medicine from another maker", async ({ browser }) => {
+  const generic = `Genericin ${unique()}`;
+  const old = await newProduct({ expiry: "2020-01-31", qty: 50 });
+  const none = await newProduct({ generic, qty: 0 });
+  const same = await newProduct({ generic });
+  const page = await counter(browser);
+  await add(page, old.name);
+  await expect(page.getByText(/Expired 31 Jan 2020!/)).toBeVisible();
+  await page.keyboard.press("F9");
+  await expect(page.getByText("Please look at the red warning first.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sell it anyway" }).click();
+
+  await find(page).fill(none.name);
+  await expect(page.getByTestId("result")).toContainText("Out of stock");
+  await page.getByTestId("result").getByRole("button", { name: same.name }).click();
+  await expect(page.getByTestId("cart-line")).toHaveCount(2);
+  await page.getByTestId("pay").click();
+  await page.getByTestId("finish").click();
+  await paid(page);
+  expect(await stockOf(old.id)).toBe(40);
+  expect(await stockOf(same.id)).toBe(344);
+});
+
+test("the internet stops: the sale is kept here and sent later, one time", async ({ browser }) => {
+  test.slow();
+  const p = await newProduct();
+  const page = await counter(browser);
+  await add(page, p.name);
+  await page.context().setOffline(true);
+  await page.getByTestId("pay").click();
+  await page.getByTestId("finish").click();
+  await paid(page);
+  await expect(page.getByText("No internet. Sales are saved here.")).toBeVisible();
+  await expect(page.getByText(/1 waits on this computer/)).toBeVisible();
+  // One more sale without internet. The stock on the screen knows about the first one.
+  await add(page, p.name);
+  await page.getByTestId("pay").click();
+  await page.getByTestId("finish").click();
+  await expect(page.getByText(/2 wait on this computer/)).toBeVisible();
+  await find(page).fill(p.name);
+  await expect(page.getByTestId("result")).toContainText("3 boxes, 2 strips, 5 pills");
+  expect(await stockOf(p.id)).toBe(345);
+  await page.context().setOffline(false);
+  await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 20_000 });
+  expect(await stockOf(p.id)).toBe(325);
+});
+
+test("the answer of the server gets lost: still only one sale", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await counter(browser);
+  await add(page, p.name);
+  // The server saves the sale, but the computer never hears it.
+  let lost = 0;
+  await page.route("**/api/v1/sell/event", async (r) => {
+    if (lost++) return r.continue();
+    await r.fetch();
+    await r.abort();
+  });
+  await page.getByTestId("pay").click();
+  await page.getByTestId("finish").click();
+  await paid(page);
+  await expect(page.getByText(/on this computer/)).toHaveCount(0, { timeout: 20_000 });
+  expect(lost).toBeGreaterThan(1);
+  expect(await stockOf(p.id)).toBe(335);
+});
+
+test("the login ends in the middle of a sale: the sale stays, and goes on after the login", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await counter(browser);
+  await add(page, p.name);
+  await page.context().clearCookies();
+  await page.getByTestId("pay").click();
+  await page.getByTestId("finish").click();
+  await expect(page.getByRole("dialog")).toContainText("Please log in again");
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Log in again" }).click();
+  await page.getByLabel(/^Password of/).fill(PASSWORD);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page.getByText("Your login has ended.")).toHaveCount(0);
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+  await page.getByTestId("pay").click();
+  await page.getByTestId("finish").click();
+  await paid(page);
+  expect(await stockOf(p.id)).toBe(335);
+});
+
+test("sold out in the meantime: nothing is sold, and the sale is still open", async ({ browser }) => {
+  const p = await newProduct({ qty: 10 });
+  const [a, b] = await Promise.all([counter(browser), counter(browser)]);
+  for (const page of [a, b]) {
+    await page.reload(); // both know the product
+    await add(page, p.name);
+    await page.getByTestId("pay").click();
+  }
+  await a.getByTestId("finish").click();
+  await paid(a);
+  await b.getByTestId("finish").click();
+  await expect(b.getByRole("dialog")).toContainText("There is not enough");
+  await b.keyboard.press("Escape");
+  await expect(b.getByTestId("cart-line")).toHaveCount(1);
+  await expect(b.getByText("Nothing is left.")).toBeVisible();
+  expect(await stockOf(p.id)).toBe(0);
+});
+
+test("a barcode scanner: it adds the right unit; an unknown code says so", async ({ browser }) => {
+  const p = await newProduct();
+  const owner = await login(PHONES.owner);
+  await call(owner, "PATCH", "/settings", { scanner: true });
+  try {
+    const page = await counter(browser);
+    await page.locator("body").click({ position: { x: 5, y: 400 } }); // the cursor is nowhere
+    await page.keyboard.type(p.barcode);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("total")).toHaveText("100 KES");
+    await page.keyboard.type("12345678");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("No product has the barcode 12345678.")).toBeVisible();
+    await expect(page.getByTestId("cart-line")).toHaveCount(1);
+  } finally {
+    await call(owner, "PATCH", "/settings", { scanner: false });
+  }
+});
+
+test("a manager closes a forgotten shift, and turns a computer off", async ({ browser }) => {
+  const page = await counter(browser);
+  const boss = await loginAs(browser, PHONES.owner);
+  await boss.goto("/shifts?only=open");
+  await see(boss, "Carl Cashier").click();
+  await boss.getByRole("button", { name: "Close this shift" }).click();
+  await boss.getByLabel(/Money in the cash box/).fill("100");
+  await boss.getByRole("dialog").getByRole("button", { name: "Close the shift" }).click();
+  await expect(see(boss, "Right")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Open your shift" })).toBeVisible();
+  const letter = /\(([A-Z]+)\)/.exec((await page.getByText(/^Main Street · /).textContent())!)![1];
+  await boss.goto("/computers");
+  await boss.getByPlaceholder("Search by name or letter").fill(letter);
+  await boss.getByRole("cell", { name: letter, exact: true }).click();
+  await boss.getByRole("switch", { name: "This computer can sell" }).click();
+  await boss.getByRole("button", { name: "Save" }).click();
+  await expect(boss.getByText("Turned off").first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("This computer is turned off for selling")).toBeVisible();
+});

@@ -7,11 +7,17 @@ import { DEMO_PRODUCTS } from "./demo-products";
 import { paySupplier, saveOrder, saveSupplier } from "../src/modules/buying/service";
 import { saveDelivery } from "../src/modules/stock/deliveries";
 import { toCurrentUser } from "../src/lib/auth";
+import { saleMoney } from "../src/lib/sale";
+import { addRegister } from "../src/modules/sales/registers";
+import { receiptNumber } from "../src/modules/sales/rules";
+import { saveSale } from "../src/modules/sales/save";
+import { closeShift, expectedCash, openShift } from "../src/modules/sales/shifts";
 import { dayKey, moveDay } from "../src/lib/dates";
 import { baseSeed } from "./seed";
 
 const db = new PrismaClient();
 const PASSWORD = "demo1234";
+const PIN = "2580"; // owner and managers, to say yes at the counter
 
 const BRANCHES = [
   {
@@ -68,7 +74,7 @@ const SETTINGS = {
 async function main() {
   // Demo data in the real system would be a disaster: open accounts with a known password.
   if (process.env.DEMO_MODE !== "true") throw new Error('Demo data is only for tests. Set DEMO_MODE="true" to add it.');
-  if (await db.sale.count({ where: { number: { not: { startsWith: "DEMO" } } } }))
+  if (await db.sale.count({ where: { id: { not: { startsWith: "demo-" } } } }))
     throw new Error("This database has real sales. Demo data is not added.");
   await baseSeed();
   for (const [key, value] of Object.entries(SETTINGS))
@@ -79,11 +85,13 @@ async function main() {
     branches.set(b.name, row.id);
   }
   const passwordHash = await hash(PASSWORD, { cost: 10 });
+  const pinHash = await hash(PIN, { cost: 10 });
   for (const w of WORKERS) {
     const data = {
       name: w.name,
       branchId: w.branch ? branches.get(w.branch) : null,
       passwordHash,
+      pinHash: w.roles.some((r) => ["owner", "manager"].includes(r)) ? pinHash : null,
       active: true,
     };
     const roles = w.roles.map((key) => ({ key }));
@@ -96,6 +104,7 @@ async function main() {
   await addProducts();
   await addStock();
   await addBuying();
+  await addSales();
   console.log(`Demo data is ready. Every account has the password "${PASSWORD}".`);
 }
 
@@ -198,6 +207,91 @@ async function addBuying() {
       cost: cost(i),
     })),
   });
+}
+
+/** Two weeks of sales in both branches, so the lists and reports show something. */
+async function addSales() {
+  if (await db.sale.count()) return;
+  const today = dayKey(new Date(), SETTINGS.pharmacy.timeZone);
+  for (const [, phone, each] of [
+    ["Main Street", "+254700000004", 7],
+    ["Garden Road", "+254700000014", 4],
+  ] as const) {
+    const u = await db.user.findUniqueOrThrow({ where: { phone }, include: { roles: true, branch: true } });
+    const worker = toCurrentUser(u, SETTINGS.pharmacy.timeZone);
+    const { register } = await addRegister(worker, null, "Counter 1");
+    // Only products with a lot in stock. The example "Painex" keeps its 345 pills.
+    const all = await db.product.findMany({
+      where: { active: true, name: { not: "Painex" }, needsPaper: false },
+      include: { units: { orderBy: { size: "asc" } }, batches: { where: { branchId: register.branchId } } },
+      orderBy: { name: "asc" },
+    });
+    const products = all.filter(
+      (p) =>
+        p.batches.reduce((n, b) => n + (b.expiry && dayKey(b.expiry, "UTC") < today ? 0 : b.qty), 0) >=
+        120 * (p.units.find((u) => u.sell && Number(u.price) > 0)?.size ?? Infinity),
+    );
+    let no = 0;
+    for (let day = 14; day >= 1; day--) {
+      const start = Date.now() - day * 864e5 - (Date.now() % 864e5) + 6 * 36e5;
+      const at = (minutes: number) => new Date(start + minutes * 60_000).toISOString();
+      const shiftId = `demo-${register.letter}-shift-${day}`;
+      const who = { id: worker.id, token: "" };
+      await openShift(register, worker, { id: shiftId, at: at(0), worker: who, openCash: 1000 });
+      for (let i = 0; i < each; i++) {
+        no++;
+        const lines = Array.from({ length: 1 + (no % 3) }, (_, k) => products[(no * 5 + k * 3) % products.length])
+          .filter((p, k, l) => l.indexOf(p) === k)
+          .map((p, k) => {
+            const unit = p.units.find((x) => x.sell && Number(x.price) > 0)!;
+            return {
+              productId: p.id,
+              unitSize: unit.size,
+              unitName: unit.name,
+              name: p.name,
+              qty: 1 + ((no + k) % 2),
+              price: Number(unit.price),
+              taxPercent: Number(p.taxPercent ?? SETTINGS.tax.percent),
+              expiredOk: false,
+            };
+          });
+        const { total } = saleMoney(lines, 0, true, 2);
+        const kind = (["CASH", "CASH", "MOBILE", "CASH", "BANK"] as const)[no % 5];
+        const place = kind === "CASH" ? null : SETTINGS.payments[kind === "BANK" ? "bank" : "mobile"][0];
+        await saveSale(register, worker, {
+          id: `demo-${register.letter}-${no}`,
+          number: receiptNumber(register.letter, no),
+          shiftId,
+          at: at(30 + i * 60),
+          worker: who,
+          offline: false,
+          lines,
+          discount: 0,
+          discountWhy: "",
+          tax: { name: "VAT", inside: true },
+          total,
+          payments: [
+            {
+              kind,
+              placeId: place?.id ?? "",
+              name: place?.name ?? "",
+              amount: total,
+              given: kind === "CASH" ? Math.ceil(total / 50) * 50 : 0,
+              number: place ? `DEMO${1000 + no}` : "",
+            },
+          ],
+        });
+      }
+      const { expected } = await expectedCash(db, shiftId);
+      await closeShift(register, worker, {
+        id: shiftId,
+        at: at(600),
+        worker: who,
+        countedCash: expected - (day % 5 === 0 ? 20 : 0),
+        note: "",
+      });
+    }
+  }
 }
 
 /** The first stock of both branches: different expiry dates, some expired, some low. */

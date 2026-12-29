@@ -16,6 +16,7 @@ import {
   PanelLeft,
   Search,
   Sun,
+  Hash,
   KeyRound,
   Pill,
   UserCog,
@@ -27,6 +28,7 @@ import { MAIN_BUTTON, NAV } from "./nav";
 import { BottomBar } from "./bottom-bar";
 import { PhoneMenu } from "./phone-menu";
 import { kindsFor } from "@/modules/email/kinds";
+import { MyPin } from "./my-pin";
 import { MyEmails } from "@/modules/email/ui/my-emails";
 import { api, fetcher, errorText } from "@/lib/client";
 import type { ApiData } from "@/lib/api-types";
@@ -528,8 +530,9 @@ function AlertsPopover({ onClose }: { onClose: () => void }) {
 }
 
 function UserMenu() {
-  const { user } = useApp();
+  const { user, can } = useApp();
   const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState(false);
   const [pw, setPw] = useState(false);
   const [emails, setEmails] = useState(false);
   const getsEmails = kindsFor(user).length > 0;
@@ -571,6 +574,17 @@ function UserMenu() {
             >
               <KeyRound className="h-4 w-4" /> Change my password
             </button>
+            {(can("sales.sell") || can("approvals.give")) && (
+              <button
+                onClick={() => {
+                  setPin(true);
+                  setOpen(false);
+                }}
+                className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <Hash className="h-4 w-4" /> My PIN
+              </button>
+            )}
             {getsEmails && (
               <button
                 onClick={() => {
@@ -592,6 +606,7 @@ function UserMenu() {
         </>
       )}
       <ChangePassword open={pw} onClose={() => setPw(false)} />
+      {pin && <MyPin onClose={() => setPin(false)} />}
       {emails && <MyEmails onClose={() => setEmails(false)} />}
     </div>
   );

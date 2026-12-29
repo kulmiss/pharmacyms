@@ -1,6 +1,6 @@
 "use client";
 // Windows on top of the page: Modal, SidePanel and Confirm.
-import { useEffect, useState, useId, useRef, type ReactNode } from "react";
+import { useState, useId, useRef, type ReactNode, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { X } from "lucide-react";
@@ -10,9 +10,13 @@ import { useToast } from "@/components/ui/toast";
 
 // ---------- Modal and side panel ----------
 function Portal({ children }: { children: ReactNode }) {
-  const [m, setM] = useState(false);
-  useEffect(() => setM(true), []);
-  return m ? createPortal(children, document.body) : null;
+  // On the server there is no page yet. In the browser the window is there at once, so the next key goes into it.
+  const inBrowser = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  return inBrowser ? createPortal(children, document.body) : null;
 }
 
 export function Modal({

@@ -350,6 +350,7 @@ CREATE TABLE "Batch" (
     "cost" DECIMAL(16,6) NOT NULL DEFAULT 0,
     "supplierId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "Batch_pkey" PRIMARY KEY ("id")
 );
@@ -621,6 +622,7 @@ CREATE TABLE "Sale" (
     "cancelledBy" TEXT,
     "cancelReason" TEXT,
     "problem" TEXT NOT NULL DEFAULT '',
+    "problemSeen" TEXT,
     "bodyHash" TEXT NOT NULL DEFAULT '',
 
     CONSTRAINT "Sale_pkey" PRIMARY KEY ("id")
@@ -863,6 +865,9 @@ CREATE INDEX "PriceChange_productId_at_idx" ON "PriceChange"("productId", "at");
 
 -- CreateIndex
 CREATE INDEX "Batch_branchId_productId_idx" ON "Batch"("branchId", "productId");
+
+-- CreateIndex
+CREATE INDEX "Batch_branchId_updatedAt_idx" ON "Batch"("branchId", "updatedAt");
 
 -- CreateIndex
 CREATE INDEX "Batch_branchId_expiry_idx" ON "Batch"("branchId", "expiry");

@@ -367,9 +367,11 @@ model Batch {
   cost       Decimal     @default(0) @db.Decimal(16, 6) // buying price of one smallest unit
   supplierId String?
   createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt // the counters load only what changed
   moves      StockMove[]
 
   @@index([branchId, productId])
+  @@index([branchId, updatedAt])
   @@index([branchId, expiry])
   @@index([productId])
 }
@@ -668,6 +670,7 @@ model Sale {
   cancelledBy  String?
   cancelReason String?
   problem      String        @default("") // why a manager must look at it (stock below zero, other price...)
+  problemSeen  String? // the manager who looked at the problem
   bodyHash     String        @default("") // the same id with other data is an error
   lines        SaleLine[]
   payments     SalePayment[]

@@ -32,6 +32,9 @@ export async function logOut(to: string) {
   location.href = to;
 }
 
+/** Opens the window "Please log in again". */
+export const askLogin = () => ask?.();
+
 /** "Please log in again", on top of the form. The form and its text stay. */
 export function LoginAgain() {
   const { user } = useApp();
@@ -77,6 +80,7 @@ export function LoginAgain() {
       close();
       toast.ok("You are logged in again. Now press Save again.");
       void mutate(() => true); // load the lists again
+      window.dispatchEvent(new Event("logged-in")); // the counter sends what waits
     } catch (e) {
       setError(errorText(e));
       if (ticket && /too long/.test(errorText(e))) setTicket(""); // start again with the password

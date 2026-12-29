@@ -8,11 +8,15 @@ import {
   ClipboardList,
   ClipboardPen,
   Factory,
+  Receipt,
   ReceiptText,
+  ScanLine,
+  Wallet,
   DatabaseBackup,
   History,
   Home,
   KeyRound,
+  Monitor,
   PackagePlus,
   PanelsTopLeft,
   Pill,
@@ -44,7 +48,12 @@ export const MAIN_BUTTON = "/sell";
 export const NAV: NavGroup[] = [
   {
     label: "Every day",
-    items: [{ href: "/", label: "Home", icon: Home }],
+    items: [
+      { href: "/", label: "Home", icon: Home },
+      { href: "/sell", label: "Sell", icon: ScanLine, perm: ["sales.sell", "shifts.do"], feature: "sales" },
+      { href: "/sales", label: "Sales", icon: Receipt, perm: ["sales.view", "sales.sell"], feature: "sales" },
+      { href: "/shifts", label: "Shifts", icon: Wallet, perm: ["shifts.view", "shifts.do"], feature: "sales" },
+    ],
   },
   {
     label: "Products",
@@ -92,6 +101,7 @@ export const NAV: NavGroup[] = [
     label: "Setup",
     items: [
       { href: "/branches", label: "Branches", icon: Building2, perm: "branches.manage" },
+      { href: "/computers", label: "Computers", icon: Monitor, perm: "settings.manage", feature: "sales" },
       { href: "/workers", label: "Workers", icon: UserCog, perm: "users.view" },
       { href: "/workers/online", label: "Online now", icon: Radio, perm: "users.online" },
       { href: "/roles", label: "Roles", icon: KeyRound, perm: "roles.manage" },

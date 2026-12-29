@@ -45,6 +45,8 @@ export async function api<T = unknown>(
     body?: unknown;
     form?: FormData;
     headers?: Record<string, string>;
+    /** The caller handles an ended login itself. Else we would leave the page in the middle of a sale. */
+    stay?: boolean;
     /** From useFormKey(): this form makes something new, and must be saved only once. */
     once?: FormKey;
   } = {},
@@ -64,7 +66,7 @@ export async function api<T = unknown>(
   });
   if (res.headers.get(UPDATING_HEADER)) updating?.();
   const inApp = typeof window !== "undefined" && !location.pathname.startsWith("/login");
-  if (res.status === 401 && inApp && !path.startsWith("/auth/login") && !loggedOut?.()) {
+  if (res.status === 401 && inApp && !opts.stay && !path.startsWith("/auth/login") && !loggedOut?.()) {
     location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search);
   }
   const data = await res.json().catch(() => ({}));

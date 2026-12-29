@@ -23,6 +23,8 @@ const LOGGED_IN = [
   "v1/alerts/[id] POST",
   "v1/auth/me GET",
   "v1/auth/password POST",
+  "v1/auth/pin GET", // only the own PIN
+  "v1/auth/pin POST",
   "v1/me/prefs PATCH",
   "v1/me/emails GET", // only the own address and choices; roles that get no emails are refused
   "v1/me/emails PUT",

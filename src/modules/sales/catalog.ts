@@ -1,0 +1,128 @@
+// What a computer at the counter keeps: the products of its branch, so searching is fast and works without internet.
+// Never the buying prices.
+import type { Register } from "@prisma/client";
+import { can, type CurrentUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { getFeatures } from "@/lib/features";
+import { getSettings, moneyOf } from "@/lib/settings";
+import { fullName } from "@/modules/products/rules";
+import { dayOf } from "@/modules/stock/rules";
+import { approversOf } from "./approvals";
+import { workerToken } from "./registers";
+import type { CounterProduct } from "./counter-types";
+
+/** Changes that are being saved at this moment get their time before they are ready. So we always look back a bit. */
+const LOOK_BACK_MS = 60_000;
+
+/** since = only what changed after that moment. gone = products that are turned off now. */
+export async function catalog(branchId: string, since: Date | null) {
+  const next = new Date(Date.now() - LOOK_BACK_MS);
+  let ids: string[] | null = null;
+  if (since) {
+    const [products, batches] = await Promise.all([
+      db.product.findMany({ where: { updatedAt: { gte: since } }, select: { id: true } }),
+      db.batch.findMany({
+        where: { branchId, updatedAt: { gte: since } },
+        select: { productId: true },
+        distinct: ["productId"],
+      }),
+    ]);
+    ids = [...new Set([...products.map((p) => p.id), ...batches.map((b) => b.productId)])];
+    // After a big import it is lighter to send everything again.
+    if (ids.length > 5000) ids = null;
+  }
+  const list = await counterProducts(branchId, ids);
+  const here = new Set(list.map((p) => p.id));
+  return { all: !ids, products: list, gone: (ids ?? []).filter((id) => !here.has(id)), next: next.toISOString() };
+}
+
+export async function counterProducts(branchId: string, ids: string[] | null): Promise<CounterProduct[]> {
+  if (ids && !ids.length) return [];
+  const only = ids ? { in: ids } : undefined;
+  const [products, batches] = await Promise.all([
+    db.product.findMany({
+      where: { active: true, id: only },
+      include: { units: { orderBy: { size: "desc" } }, places: { where: { branchId } } },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
+    db.batch.findMany({
+      where: { branchId, qty: { not: 0 }, productId: only },
+      select: { id: true, productId: true, batchNo: true, expiry: true, qty: true },
+    }),
+  ]);
+  const byProduct = Map.groupBy(batches, (b) => b.productId);
+  return products.map((p) => ({
+    id: p.id,
+    name: fullName(p),
+    generic: p.generic,
+    brand: p.brand,
+    form: p.form,
+    group: p.groupName,
+    shelf: p.places[0]?.shelf ?? p.shelf,
+    paper: p.needsPaper,
+    tax: p.taxPercent === null ? null : Number(p.taxPercent),
+    units: p.units.map((u) => ({
+      name: u.name,
+      size: u.size,
+      price: Number(u.price),
+      sell: u.sell,
+      barcode: u.barcode,
+    })),
+    text: p.searchText,
+    batches: (byProduct.get(p.id) ?? []).map((b) => ({ id: b.id, no: b.batchNo, expiry: dayOf(b.expiry), qty: b.qty })),
+  }));
+}
+
+/** Everything else the selling page needs to start: who, which shift, and the settings. */
+export async function counterStart(reg: Register, user: CurrentUser) {
+  const [s, features, shift, branch, approvers] = await Promise.all([
+    getSettings(),
+    getFeatures(),
+    db.shift.findFirst({ where: { registerId: reg.id, closedAt: null } }),
+    db.branch.findUniqueOrThrow({ where: { id: reg.branchId } }),
+    approversOf(reg.branchId),
+  ]);
+  return {
+    now: new Date().toISOString(),
+    register: { id: reg.id, letter: reg.letter, name: reg.name, active: reg.active, lastNumber: reg.lastNumber },
+    branch: { id: branch.id, name: branch.name, address: branch.address, phone: branch.phone },
+    /** A worker of another branch can not sell here. */
+    rightBranch: user.allBranches || user.branchId === reg.branchId,
+    worker: {
+      id: user.id,
+      name: user.name,
+      maxDiscount: user.maxDiscount,
+      token: workerToken(user.id, reg.id),
+      sell: can(user, "sales.sell"),
+      shifts: can(user, "shifts.do"),
+    },
+    shift: shift && {
+      id: shift.id,
+      userId: shift.userId,
+      userName: shift.userName,
+      openedAt: shift.openedAt.toISOString(),
+      openCash: Number(shift.openCash),
+    },
+    approvers,
+    settings: {
+      money: moneyOf(s),
+      timeZone: s.pharmacy.timeZone,
+      calendar: s.calendar,
+      tax: s.tax,
+      receipt: s.receipt,
+      name: s.branding.name,
+      logoUrl: s.branding.logoUrl,
+      places: {
+        mobile: s.payments.mobile.filter((p) => p.on).map(({ id, name }) => ({ id, name })),
+        bank: s.payments.bank.filter((p) => p.on).map(({ id, name }) => ({ id, name })),
+      },
+      scanner: s.scanner,
+      blockExpired: s.blockExpired,
+      expiryDays: s.expiryDays,
+      offlineDays: s.offlineDays,
+      offline: features.offline,
+      hold: features.hold,
+      discounts: features.discounts,
+    },
+  };
+}

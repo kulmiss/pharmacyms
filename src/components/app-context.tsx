@@ -2,7 +2,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { CurrentUser } from "@/lib/auth";
 import { formatMoney, type Money } from "@/lib/money";
-import type { TaxSettings } from "@/lib/settings-types";
+import type { ReceiptSettings, TaxSettings } from "@/lib/settings-types";
 import { daysAgo, formatDate, formatDayKey, formatWhen, type Calendar } from "@/lib/dates";
 
 export type AppData = {
@@ -15,9 +15,10 @@ export type AppData = {
   /** The kind of money, and how many numbers it has after the dot. */
   money: Money;
   tax: TaxSettings;
-  /** What the counter must know (Settings > Selling). */
+  receipt: ReceiptSettings;
   /** The mobile money services and banks of this pharmacy that are on. */
   payPlaces: { mobile: { id: string; name: string }[]; bank: { id: string; name: string }[] };
+  /** What the counter must know (Settings > Selling). */
   counter: { scanner: boolean; blockExpired: boolean; expiryDays: number[]; returnDays: number; offlineDays: number };
 };
 

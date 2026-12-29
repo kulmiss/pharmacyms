@@ -1,0 +1,159 @@
+// The Help guide: selling, payments, shifts and receipts. See content.ts for how it works.
+import type { HelpTopic } from "./types";
+
+export const SELL_TOPICS: HelpTopic[] = [
+  {
+    id: "sell",
+    part: "role",
+    perm: ["sales.sell"],
+    title: "Sell",
+    sub: "From the first letter to the receipt.",
+    page: { href: "/sell", label: "Open Sell" },
+    blocks: [
+      {
+        steps: [
+          "Type a part of the name, or the general medicine name. Small typing mistakes are fine. Or scan the barcode.",
+          "Press the unit: box, strip or pill. With the keyboard: the arrows pick, Enter adds.",
+          "Change the number with + and -, or type it.",
+          'Press "Pay". Type what the customer gives, and the system shows how much to give back.',
+          'Press "Finish the sale". Print the receipt if the customer wants one.',
+        ],
+      },
+      {
+        words: [
+          ["Red warning", "The product is expired. Look at the box. If you still sell it, your name is saved."],
+          ["Orange paper", "This product needs a doctor's paper. Look at the paper before you sell."],
+          ["Out of stock", "You see the same medicine from other makers. The pharmacist decides if it is right."],
+        ],
+      },
+      { tip: "Fast keys: F2 number, F4 hold, F8 discount, F9 pay." },
+    ],
+  },
+  {
+    id: "sell-pay",
+    part: "role",
+    perm: ["sales.sell"],
+    title: "Mobile money, bank, and two ways together",
+    sub: "Customers can pay in parts.",
+    page: { href: "/sell", label: "Open Sell" },
+    blocks: [
+      {
+        steps: [
+          'Press "Pay", then the name of the mobile money or the bank.',
+          "Type the payment number from the message.",
+          "Does the customer pay only a part of it this way? Change the money. The rest is cash.",
+        ],
+      },
+      { p: "The system does not ask the mobile money service. Look at the message yourself before you finish." },
+      { p: "Customers cannot pay later." },
+    ],
+  },
+  {
+    id: "sell-discount",
+    part: "role",
+    perm: ["sales.sell"],
+    title: "Discounts",
+    sub: "Your limit, and how a manager says yes.",
+    page: { href: "/sell", label: "Open Sell" },
+    blocks: [
+      { p: 'Press "Discount" and type percent or money. Each role has a limit.' },
+      { p: "For more, the manager picks the own name and types the own PIN. You stay logged in." },
+      { p: "The yes is only for this sale. When you change the sale, the manager must say yes again." },
+    ],
+  },
+  {
+    id: "my-pin",
+    part: "role",
+    perm: ["approvals.give"],
+    title: "Your PIN for the counter",
+    sub: "Say yes to a big discount without logging in.",
+    blocks: [
+      {
+        steps: [
+          "Press your name at the top right.",
+          'Press "My PIN".',
+          "Type your password and a new PIN with 4 to 8 numbers.",
+        ],
+      },
+      { tip: "Nobody else should see you type it. After 5 wrong tries the PIN rests for some time." },
+    ],
+  },
+  {
+    id: "sell-hold",
+    part: "role",
+    perm: ["sales.sell"],
+    title: "Hold a sale",
+    sub: "The customer comes back in five minutes.",
+    page: { href: "/sell", label: "Open Sell" },
+    blocks: [
+      { p: 'Press "Hold". The next customer can pay. Later, press "On hold" and open the sale again.' },
+      { p: "Held sales stay on this computer. The products stay in stock until the sale is paid." },
+    ],
+  },
+  {
+    id: "shift",
+    part: "role",
+    perm: ["shifts.do"],
+    title: "Your shift and the cash box",
+    sub: "Open it, close it, count the money.",
+    page: { href: "/shifts", label: "Open Shifts" },
+    blocks: [
+      {
+        steps: [
+          "Before the first sale: count the money in the cash box and open your shift.",
+          'At the end: press "Close the shift" on the selling page.',
+          "Count all the money in the cash box and type it.",
+          "Now you see if the money is right.",
+        ],
+      },
+      { p: "Only cash is counted. Mobile money and bank are not in the cash box." },
+    ],
+  },
+  {
+    id: "sales-list",
+    part: "role",
+    perm: ["sales.sell", "sales.view"],
+    title: "Find an old sale and print it again",
+    sub: "By receipt number, product, worker or payment number.",
+    page: { href: "/sales", label: "Open Sales" },
+    blocks: [
+      { p: 'Press a sale to see everything. "Print again" makes a receipt with the words "Printed again".' },
+      { p: "A sale is never deleted." },
+      {
+        words: [
+          [
+            "Please check",
+            "Something was not normal, like more sold than there was in stock. A manager reads it and presses the button.",
+          ],
+          ["No internet", "This sale was made without internet and arrived later."],
+        ],
+      },
+    ],
+  },
+  {
+    id: "shifts-all",
+    part: "role",
+    perm: ["shifts.view"],
+    title: "Check the shifts of all workers",
+    sub: "Who had too little or too much money.",
+    page: { href: "/shifts", label: "Open Shifts" },
+    blocks: [
+      { p: 'Pick "With a difference" to see only the shifts where the cash was not right.' },
+      { p: 'A cashier forgot to close the shift? Open it here and press "Close this shift".' },
+    ],
+  },
+  {
+    id: "computers",
+    part: "role",
+    perm: ["settings.manage"],
+    title: "Computers at the counter",
+    sub: "Each one has its own letter.",
+    page: { href: "/computers", label: "Open Computers" },
+    blocks: [
+      { p: "The first time you open Sell on a computer, it asks for the branch and gives the computer a letter." },
+      { p: "Receipts start with that letter: A-000001. So two computers never use the same number." },
+      { p: "A computer is lost or stolen? Turn it off here. Then nobody can sell with it." },
+      { tip: "Use Chrome on Windows. Do not empty the browser data: it holds sales that wait for the internet." },
+    ],
+  },
+];
