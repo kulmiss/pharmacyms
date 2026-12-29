@@ -4,8 +4,7 @@
 # with its own separate data, fake SMS and demo data. Then it tests everything:
 #   1. Server checks: HTTPS, health, big uploads blocked, backup and restore,
 #      app restart keeps the data, the app comes back by itself after the database stops.
-#   2. All API tests (about 300) and all browser tests, through HTTPS, like a real phone or PC.
-#   3. The demo website: a full normal day (save, batch, scan, give to receiver).
+#   2. All API tests and all browser tests, through HTTPS, like a real phone or PC.
 # Your real data is never touched: the copy has its own name (pharmacyms-staging) and its own disk.
 #
 # Use (Linux, Mac, or Windows with WSL / Git Bash; Docker must be running):
