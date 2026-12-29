@@ -185,7 +185,9 @@ backup_once() {
   # Only a new backup that was sent counts as a good second copy (sending the old files again does not).
   [ "$COPY" = ok ] && [ "$OK" = 1 ] && COPY_GOOD="$NOW"
   [ "$OK" = 1 ] && OKJ=true || OKJ=false
-  echo "{\"ok\":$OKJ,\"at\":\"$NOW\",\"lastGoodAt\":\"${LAST_GOOD}\",\"files\":\"$(echo $FILES)\",\"locked\":$LOCKED,\"copy\":\"$COPY\",\"copyGoodAt\":\"${COPY_GOOD}\"}" > "$BACKUP_DIR/last-backup.json"
+  # First a ".part": the app may look at any moment, and must never see half a file.
+  echo "{\"ok\":$OKJ,\"at\":\"$NOW\",\"lastGoodAt\":\"${LAST_GOOD}\",\"files\":\"$(echo $FILES)\",\"locked\":$LOCKED,\"copy\":\"$COPY\",\"copyGoodAt\":\"${COPY_GOOD}\"}" > "$BACKUP_DIR/last-backup.json.part" \
+    && mv "$BACKUP_DIR/last-backup.json.part" "$BACKUP_DIR/last-backup.json"
 }
 
 # Is it time? Yes when the last good backup is 24 hours old, when there is none, or when the last try failed.
