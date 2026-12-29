@@ -101,11 +101,7 @@ async function saveUnits(
   // The stock is counted in the smallest unit. With stock, another smallest unit would make all numbers wrong.
   const smallest = before?.units.find((u) => u.size === 1);
   if (smallest && units.find((u) => u.size === 1)?.id !== smallest.id && (await wasUsed(tx, productId)))
-    fail(
-      400,
-      `The stock of this product is counted in "${smallest.name}". So "${smallest.name}" must stay the smallest unit. Do you need a smaller one? Please make a new product.`,
-      "units",
-    );
+    fail(400, smallestStays(smallest.name), "units");
   const mayPrice = can(user, "prices.manage");
   const changes: Prisma.PriceChangeCreateManyInput[] = [];
   const note = (unitName: string, oldPrice: number | null, newPrice: number | null) =>
@@ -130,8 +126,11 @@ async function saveUnits(
   if (changes.length) await tx.priceChange.createMany({ data: changes });
 }
 
+export const smallestStays = (name: string) =>
+  `The stock of this product is counted in "${name}". So "${name}" must stay the smallest unit. Do you need a smaller one? Please make a new product.`;
+
 /** Was this product in stock or sold one time? */
-async function wasUsed(tx: Tx, productId: string) {
+export async function wasUsed(tx: Tx, productId: string) {
   return !!(
     (await tx.batch.findFirst({ where: { productId }, select: { id: true } })) ??
     (await tx.saleLine.findFirst({ where: { productId }, select: { id: true } })) ??

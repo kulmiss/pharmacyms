@@ -295,6 +295,45 @@ describe("Excel", () => {
     expect(await testDb.product.count({ where: { name: `${tag} X5` } })).toBe(0);
     expect((await send(owner, lines, "?save=1&skipBad=1")).data.saved.fresh).toBe(1);
   });
+  // Bug: these stopped the whole file, with a message that did not say which line or product.
+  it("a line that does not fit the old product is shown with its line number", async () => {
+    const code = `8${Date.now()}`;
+    await make("X7", {
+      units: [
+        { name: "box", size: 10, price: 50 },
+        { name: "pill", size: 1, price: 6, barcode: code },
+      ],
+    });
+    const { id } = await byName("X7");
+    const branchId = (await testDb.branch.findFirstOrThrow()).id;
+    const batch = await testDb.batch.create({ data: { productId: id, branchId, batchNo: "X7", qty: 10 } });
+    // Another smallest unit, and a barcode that the pill of this product has already.
+    const lines = [line("X8", "", "box", 5), line("X7", "", "box", 50, "tablet", 10, 6)];
+    const a = (await send(owner, lines)).data.check;
+    expect(a).toMatchObject({ fresh: 1, change: 0, badRows: 1 });
+    expect(a.problems[0]).toMatchObject({ row: 3, column: "Unit 1", text: expect.stringMatching(/counted in "pill"/) });
+    const b = (await send(owner, [line("X7", "", "box", 50, "pill", 10, 6, code)])).data.check;
+    expect(b.problems[0]).toMatchObject({ row: 2, text: "Two units have the same barcode." });
+    expect((await send(owner, lines, "?save=1&change=1&skipBad=1")).data.saved).toEqual({ fresh: 1, change: 0 });
+    await testDb.batch.delete({ where: { id: batch.id } });
+  });
+  // Bug: each product was saved alone. 19,000 new prices took more than 2 minutes, and 3 minutes is the limit.
+  it("new prices for 4,000 products are saved together, with their history", async () => {
+    const lines = (price: number) =>
+      Array.from({ length: 4000 }, (_, i) => line(`Many ${i}`, "", "box", price, "pill", 10, 1.5));
+    expect((await send(owner, lines(20), "?save=1")).data.saved.fresh).toBe(4000);
+    const before = await byName("Many 77");
+    const from = performance.now();
+    expect((await send(owner, lines(21.5), "?save=1&change=1")).data.saved).toEqual({ fresh: 0, change: 4000 });
+    expect(performance.now() - from).toBeLessThan(15_000); // before: 28 seconds
+    const after = await byName("Many 77");
+    expect(after.units.map((u) => Number(u.price))).toEqual([21.5, 1.5]);
+    expect(after.searchText).toBe(before.searchText);
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    const h = await testDb.priceChange.findMany({ where: { productId: after.id }, orderBy: { at: "desc" }, take: 1 });
+    expect(h.map((x) => [x.unitName, Number(x.oldPrice), Number(x.newPrice)])).toEqual([["box", 20, 21.5]]);
+    expect((await send(owner, lines(21.5))).data.check).toMatchObject({ change: 0, unchanged: 4000 });
+  });
   it("rights: prices only from people who may set them", async () => {
     expect((await send(cashier, [line("X6", "", "box")])).status).toBe(403);
     expect((await send(stock, [line("X6", "", "box", 5)])).data.check.problems[0].text).toMatch(

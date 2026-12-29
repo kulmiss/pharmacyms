@@ -1,10 +1,9 @@
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 import { existsSync } from "fs";
 import path from "path";
-import { PassThrough } from "stream";
-import { finished } from "stream/promises";
-import { breathe } from "@/lib/lines";
+import { excelFile, type Book } from "@/lib/excel-file";
+import { breathe, inTurn } from "@/lib/lines";
 import { formatDate, formatDayKey, type Calendar } from "@/lib/dates";
 import type { Report, ReportValue } from "./types";
 
@@ -62,20 +61,13 @@ const ROWS_AT_ONCE = 20;
 
 /** One Excel file, with one page (tab) for each report. */
 export async function reportsXlsx(reports: Report[], company: string, calendar: Calendar) {
-  const chunks: Buffer[] = [];
-  const out = new PassThrough();
-  out.on("data", (c: Buffer) => chunks.push(c));
-  const ended = finished(out);
-  // This writer packs row by row. The normal one makes the whole file in one go, and everybody waits.
-  const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: out, useStyles: true, useSharedStrings: true });
-  wb.creator = company;
-  for (const r of reports) await addSheet(wb, r, company, calendar);
-  await wb.commit();
-  await ended;
-  return Buffer.concat(chunks);
+  return excelFile(async (wb) => {
+    wb.creator = company;
+    for (const r of reports) await addSheet(wb, r, company, calendar);
+  });
 }
 
-async function addSheet(wb: ExcelJS.stream.xlsx.WorkbookWriter, r: Report, company: string, calendar: Calendar) {
+async function addSheet(wb: Book, r: Report, company: string, calendar: Calendar) {
   const ws = wb.addWorksheet(r.title.slice(0, 30), {
     views: [{ state: "frozen", ySplit: 5 }],
     // On paper: all columns on one page (before, the last ones, like Total, came out on another page).
@@ -136,7 +128,7 @@ async function addSheet(wb: ExcelJS.stream.xlsx.WorkbookWriter, r: Report, compa
 }
 
 export async function reportToXlsx(r: Report, company: string, calendar: Calendar = "gregorian") {
-  return new Response(new Uint8Array(await reportsXlsx([r], company, calendar)), {
+  return new Response(new Uint8Array(await inTurn(() => reportsXlsx([r], company, calendar))), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${fileName(r, "xlsx")}"`,
@@ -301,7 +293,7 @@ async function addPages(doc: PDFKit.PDFDocument, r: Report, company: string, cal
 }
 
 export async function reportToPdf(r: Report, company: string, calendar: Calendar = "gregorian") {
-  return new Response(new Uint8Array(await reportsPdf([r], company, calendar)), {
+  return new Response(new Uint8Array(await inTurn(() => reportsPdf([r], company, calendar))), {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="${fileName(r, "pdf")}"`,

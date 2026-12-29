@@ -14,7 +14,7 @@ import { addMoneyOut } from "../src/modules/sales/money-out";
 import { cancelSale, decide, takeBack } from "../src/modules/sales/returns";
 import { saveSale } from "../src/modules/sales/save";
 import { closeShift, expectedCash, openShift } from "../src/modules/sales/shifts";
-import { dayKey, moveDay } from "../src/lib/dates";
+import { dayKey, moveDay, localDayStart } from "../src/lib/dates";
 import { baseSeed } from "./seed";
 
 const db = new PrismaClient();
@@ -239,7 +239,8 @@ async function addSales() {
     );
     let no = 0;
     for (let day = 14; day >= 1; day--) {
-      const start = Date.now() - day * 864e5 - (Date.now() % 864e5) + 6 * 36e5;
+      // 9:00 at the pharmacy. With the days of UTC, "yesterday" was empty every night from 0:00 to 3:00.
+      const start = localDayStart(moveDay(today, -day), SETTINGS.pharmacy.timeZone).getTime() + 9 * 36e5;
       const at = (minutes: number) => new Date(start + minutes * 60_000).toISOString();
       const shiftId = `demo-${register.letter}-shift-${day}`;
       const who = { id: worker.id, token: "" };

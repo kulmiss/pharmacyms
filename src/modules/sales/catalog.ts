@@ -12,12 +12,23 @@ import { lockKey, pinMark } from "./box";
 import { workerToken } from "./registers";
 import type { CounterProduct } from "./counter-types";
 
-/** Changes that are being saved at this moment get their time before they are ready. So we always look back a bit. */
 const LOOK_BACK_MS = 60_000;
+
+/**
+ * From when must the next question of a counter ask? Changes get their time before they are ready. So we look back a
+ * bit, and never later than the start of the oldest work that is still being saved. Before, a very long Excel import
+ * could finish later than that, and some counters never got the new prices.
+ */
+export async function nextSince(lookBack = LOOK_BACK_MS) {
+  const [busy] = await db.$queryRaw<{ ms: number | null }[]>`
+    SELECT (extract(epoch FROM clock_timestamp() - min(xact_start)) * 1000)::float AS ms FROM pg_stat_activity
+    WHERE datname = current_database() AND backend_xid IS NOT NULL`;
+  return new Date(Date.now() - lookBack - (busy?.ms ?? 0));
+}
 
 /** since = only what changed after that moment. gone = products that are turned off now. */
 export async function catalog(branchId: string, since: Date | null) {
-  const next = new Date(Date.now() - LOOK_BACK_MS);
+  const next = await nextSince(); // before reading: what is ready later comes with the next question
   let ids: string[] | null = null;
   if (since) {
     const [products, batches] = await Promise.all([

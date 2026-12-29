@@ -11,7 +11,7 @@ import { roundTo } from "@/lib/money";
 import { many } from "@/lib/plural";
 import { getSettings } from "@/lib/settings";
 import { fullName } from "@/modules/products/rules";
-import { findOrMakeBatch, lockStock, moveStock, type Move, type Tx } from "./move";
+import { findOrMakeBatches, lockStock, moveStock, type Move, type Tx } from "./move";
 import { batchNumber, dueDay, expiryDay, toDate, wholeNumber } from "./rules";
 import { workBranch } from "./branch";
 import { lockSupplier, newBillNo, settle, usableSupplier } from "@/modules/buying/debts";
@@ -124,15 +124,19 @@ export async function saveDelivery(user: CurrentUser, data: DeliveryData) {
       });
       const moves: Move[] = [];
       const rows = [];
-      for (const l of lines) {
-        const batch = await findOrMakeBatch(tx, {
-          branchId,
+      const batches = await findOrMakeBatches(
+        tx,
+        branchId,
+        lines.map((l) => ({
           productId: l.productId,
           batchNo: l.batchNo,
           expiry: l.expiry,
           cost: l.base,
           supplierId,
-        });
+        })),
+      );
+      for (const [i, l] of lines.entries()) {
+        const batch = batches[i];
         moves.push({ batchId: batch.id, productId: l.productId, qty: l.qty * l.unitSize, cost: l.base });
         rows.push({
           deliveryId: delivery.id,

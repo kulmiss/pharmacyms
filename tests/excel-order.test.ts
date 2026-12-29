@@ -53,12 +53,12 @@ it("a long file with letters of many languages: every letter stays right", async
 
 it("a small zip that becomes very big and lies about it: it stops", async () => {
   const out = new JSZip();
-  out.file("xl/workbook.xml", Buffer.alloc(200 * 1024 * 1024), { createFolders: false });
+  out.file("xl/workbook.xml", Buffer.alloc(160 * 1024 * 1024), { createFolders: false });
   const file: Buffer = await out.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
   file.writeUInt32LE(1000, file.lastIndexOf("PK\x01\x02", undefined, "latin1") + 24);
   expect(file.length).toBeLessThan(1024 * 1024);
   await expect(readSheet(file)).rejects.toThrow(/too big/);
-});
+}, 30_000); // making this file takes some seconds
 
 it("a zip that is not an Excel file: a clear message", async () => {
   const out = new JSZip();

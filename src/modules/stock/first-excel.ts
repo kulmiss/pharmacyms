@@ -1,9 +1,10 @@
 // The first stock of a new pharmacy, with Excel: get a file with all products, count, fill in, bring it back.
-import ExcelJS from "exceljs";
 import { fail } from "@/lib/api";
 import type { CurrentUser } from "@/lib/auth";
 import { readExpiry } from "@/lib/batches";
 import { db } from "@/lib/db";
+import { excelFile } from "@/lib/excel-file";
+import { breathe, inTurn } from "@/lib/lines";
 import { typedNumber } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { bigFirst } from "@/lib/units";
@@ -21,39 +22,45 @@ const COLUMNS = [
   "Buying price of unit 1",
 ];
 
-export async function firstStockForm() {
+export const firstStockForm = () => inTurn(makeForm);
+
+async function makeForm() {
   const products = await db.product.findMany({
     where: { active: true },
     include: { units: true },
     orderBy: [{ shelf: "asc" }, { name: "asc" }],
   });
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("First stock", { views: [{ state: "frozen", ySplit: 1, xSplit: 2 }] });
-  const head = ws.addRow(COLUMNS);
-  head.height = 32;
-  head.eachCell((c) => {
-    c.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
-    c.alignment = { wrapText: true, vertical: "middle" };
+  return excelFile(async (wb) => {
+    const ws = wb.addWorksheet("First stock", { views: [{ state: "frozen", ySplit: 1, xSplit: 2 }] });
+    COLUMNS.forEach((name, i) => (ws.getColumn(i + 1).width = name === "Name" ? 36 : 14));
+    for (const name of ["Batch number", "Expiry date"]) ws.getColumn(COLUMNS.indexOf(name) + 1).numFmt = "@";
+    const head = ws.addRow(COLUMNS);
+    head.height = 32;
+    head.eachCell((c) => {
+      c.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      c.alignment = { wrapText: true, vertical: "middle" };
+    });
+    head.commit();
+    for (const [i, p] of products.entries()) {
+      if (i % 100 === 0) await breathe();
+      const units = bigFirst(p.units);
+      ws.addRow([p.id, fullName(p), ...NUMBERS.flatMap((n) => [units[n - 1]?.name ?? "", ""]), "", "", ""]).commit();
+    }
+    ws.commit();
+    const help = wb.addWorksheet("How to fill in");
+    help.getColumn(1).width = 110;
+    for (const line of [
+      "Type how many you counted. Example: 3 boxes, 2 strips and 4 pills = 3, 2 and 4.",
+      "Leave a line empty when you do not have the product.",
+      "Expiry date: type it like 03/2027. That means the last day of March 2027.",
+      "Two batches of one product? Copy the line, so each batch has its own line.",
+      "Buying price of unit 1: what you paid for one of the biggest unit, like one box.",
+      "Do not change the product code.",
+    ])
+      help.addRow([line]).commit();
+    help.commit();
   });
-  COLUMNS.forEach((name, i) => (ws.getColumn(i + 1).width = name === "Name" ? 36 : 14));
-  for (const name of ["Batch number", "Expiry date"]) ws.getColumn(COLUMNS.indexOf(name) + 1).numFmt = "@";
-  for (const p of products) {
-    const units = bigFirst(p.units);
-    ws.addRow([p.id, fullName(p), ...NUMBERS.flatMap((n) => [units[n - 1]?.name ?? "", ""]), "", "", ""]);
-  }
-  const help = wb.addWorksheet("How to fill in");
-  help.getColumn(1).width = 110;
-  for (const line of [
-    "Type how many you counted. Example: 3 boxes, 2 strips and 4 pills = 3, 2 and 4.",
-    "Leave a line empty when you do not have the product.",
-    "Expiry date: type it like 03/2027. That means the last day of March 2027.",
-    "Two batches of one product? Copy the line, so each batch has its own line.",
-    "Buying price of unit 1: what you paid for one of the biggest unit, like one box.",
-    "Do not change the product code.",
-  ])
-    help.addRow([line]);
-  return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 async function read(file: Buffer) {

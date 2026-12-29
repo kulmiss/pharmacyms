@@ -1,5 +1,6 @@
 // Puts the lines of an Excel file in the product list. First a check with all mistakes, then the save.
 import { randomUUID } from "crypto";
+import type { Prisma } from "@prisma/client";
 import { fail } from "@/lib/api";
 import { can, type CurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
@@ -9,11 +10,13 @@ import { toNum } from "@/lib/money";
 import { many } from "@/lib/plural";
 import { getSettings } from "@/lib/settings";
 import { readProducts, type ReadRow, type RowProblem } from "./excel";
-import { plain, sameKey, searchTextOf, type ProductInput } from "./rules";
-import { productInclude, writeProduct } from "./service";
+import { plain, ProductFields, sameKey, searchTextOf, type ProductInput } from "./rules";
+import { productInclude, smallestStays, wasUsed, writeProduct } from "./service";
 
 type Existing = Awaited<ReturnType<typeof loadAll>>[number];
 const loadAll = () => db.product.findMany({ include: productInclude });
+
+type Change = { row: number; old: Existing; next: ProductInput };
 
 /** The product as it will be: what is in the file, and the old value where the cell is empty. */
 function merge(old: Existing, r: ReadRow): ProductInput {
@@ -71,6 +74,11 @@ const asInput = (old: Existing): ProductInput => ({
     id: u.id,
   })),
 });
+/** The same units, only another price or "customers can buy it". Then many products can be saved together. */
+const sameUnits = (a: ProductInput, b: ProductInput) => {
+  const text = (p: ProductInput) => JSON.stringify(p.units.map((u) => [u.id, u.name, u.size, u.barcode]).sort());
+  return text(a) === text(b);
+};
 const same = (a: ProductInput, b: ProductInput) => {
   const text = (p: ProductInput) =>
     JSON.stringify({ ...p, units: p.units.map((u) => [u.id, u.name, u.size, u.price, u.sell, u.barcode]) });
@@ -87,7 +95,7 @@ async function plan(user: CurrentUser, file: Buffer) {
   const mayPrice = can(user, "prices.manage");
   const problems: RowProblem[] = [...read.problems];
   const fresh: ReadRow[] = [];
-  const change: { row: number; old: Existing; next: ProductInput }[] = [];
+  const change: Change[] = [];
   let unchanged = 0;
   for (const r of read.rows) {
     const old = byKey.get(sameKey(r.product));
@@ -100,6 +108,14 @@ async function plan(user: CurrentUser, file: Buffer) {
       const was = old?.units.find((x) => x.id === u.id);
       if (!mayPrice && u.price !== (was ? toNum(was.price) : 0))
         bad(`Price of unit ${i + 1}`, "You are not allowed to set prices. Leave the price empty.");
+    }
+    // The old values of empty cells and the new ones must be right together.
+    if (old && problems.length === count) {
+      const wrong = ProductFields.safeParse(next).error?.issues[0];
+      if (wrong) bad(wrong.path[0] === "units" ? "Unit 1" : "Name", wrong.message);
+      const smallest = old.units.find((u) => u.size === 1);
+      if (smallest && next.units.find((u) => u.size === 1)?.id !== smallest.id && (await wasUsed(db, old.id)))
+        bad("Unit 1", smallestStays(smallest.name));
     }
     if (problems.length > count) continue;
     if (!old) fresh.push(r);
@@ -127,6 +143,40 @@ export async function checkImport(user: CurrentUser, file: Buffer) {
       units: r.product.units.map((u) => ({ name: u.name, size: u.size, price: u.price })),
     })),
   };
+}
+
+/** Changes many products at once. One by one, 19,000 new prices took more than 2 minutes. */
+async function changeMany(tx: Prisma.TransactionClient, user: CurrentUser, list: Change[]) {
+  const boxes = list.map(({ old, next: { units: _, ...b } }) => ({ id: old.id, ...b, searchText: searchTextOf(b) }));
+  await tx.$executeRaw`
+    UPDATE "Product" p SET kind = n.kind, name = n.name, generic = n.generic, brand = n.brand, strength = n.strength,
+      form = n.form, "groupName" = n."groupName", maker = n.maker, shelf = n.shelf, "photoUrl" = n."photoUrl",
+      "needsPaper" = n."needsPaper", "taxPercent" = n."taxPercent", "lowStock" = n."lowStock",
+      "searchText" = n."searchText", "updatedAt" = ${new Date().toISOString().slice(0, -1)}::timestamp
+    FROM jsonb_populate_recordset(NULL::"Product", ${JSON.stringify(boxes)}::jsonb) n WHERE p.id = n.id`;
+  const units = list.flatMap(({ old, next }) =>
+    next.units.flatMap((u) => {
+      const was = old.units.find((x) => x.id === u.id)!;
+      return toNum(was.price) === u.price && was.sell === u.sell
+        ? []
+        : [{ id: u.id, productId: old.id, name: u.name, sell: u.sell, price: u.price, was: toNum(was.price) }];
+    }),
+  );
+  await tx.$executeRaw`
+    UPDATE "ProductUnit" u SET price = n.price, sell = n.sell
+    FROM jsonb_populate_recordset(NULL::"ProductUnit", ${JSON.stringify(units)}::jsonb) n WHERE u.id = n.id`;
+  await tx.priceChange.createMany({
+    data: units
+      .filter((u) => u.price !== u.was)
+      .map((u) => ({
+        productId: u.productId,
+        unitName: u.name,
+        oldPrice: u.was || null,
+        newPrice: u.price,
+        userId: user.id,
+        userName: user.name,
+      })),
+  });
 }
 
 type SaveOpts = { change: boolean; skipBad: boolean };
@@ -171,7 +221,13 @@ export async function saveImport(user: CurrentUser, file: Buffer, opts: SaveOpts
         });
         await breathe();
       }
-      for (const c of p.change) await writeProduct(tx, user, c.old, c.next);
+      const easy = p.change.filter((c) => sameUnits(c.next, asInput(c.old)));
+      const done = new Set(easy);
+      for (let i = 0; i < easy.length; i += 1000) {
+        await changeMany(tx, user, easy.slice(i, i + 1000));
+        await breathe();
+      }
+      for (const c of p.change) if (!done.has(c)) await writeProduct(tx, user, c.old, c.next);
     },
     { timeout: 180_000, maxWait: 20_000 },
   );

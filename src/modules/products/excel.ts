@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { Readable } from "stream";
 import { ApiError, fail } from "@/lib/api";
+import { excelFile } from "@/lib/excel-file";
 import { breathe } from "@/lib/lines";
 import { typedNumber } from "@/lib/money";
 import { KINDS, MAX_UNITS, plain, priceProblem, ProductFields, sameKey, type Kind, type ProductInput } from "./rules";
@@ -83,41 +84,51 @@ export type ExportProduct = Omit<ProductInput, "units" | "photoUrl" | "kind"> & 
 
 /** The empty form (no products), or the list of products to change and put back. */
 export async function productsXlsx(products: ExportProduct[], opts: { examples?: boolean } = {}) {
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Products", { views: [{ state: "frozen", ySplit: 1, xSplit: 1 }] });
-  ws.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
-  // Barcodes are text: Excel would change a long number to 5.9E+12, or take away the first 0.
-  for (let n = 1; n <= UNITS; n++) ws.getColumn(`barcode${n}`).numFmt = "@";
-  const head = ws.addRow(COLUMNS.map((c) => c.label));
-  head.height = 32;
-  head.eachCell((c) => {
-    c.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
-    c.alignment = { wrapText: true, vertical: "middle" };
+  return excelFile(async (wb) => {
+    const ws = wb.addWorksheet("Products", { views: [{ state: "frozen", ySplit: 1, xSplit: 1 }] });
+    ws.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
+    // Barcodes are text: Excel would change a long number to 5.9E+12, or take away the first 0.
+    for (let n = 1; n <= UNITS; n++) ws.getColumn(`barcode${n}`).numFmt = "@";
+    const head = ws.addRow(COLUMNS.map((c) => c.label));
+    head.height = 32;
+    head.eachCell((c) => {
+      c.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      c.alignment = { wrapText: true, vertical: "middle" };
+    });
+    head.commit();
+    let n = 0;
+    for (const p of products) {
+      ws.addRow(toRow(p)).commit();
+      if (++n % 100 === 0) await breathe();
+    }
+    ws.commit();
+    const help = wb.addWorksheet("How to fill in");
+    help.columns = [{ width: 34 }, { width: 90 }];
+    const say = (a: string, b = "", bold = false) => {
+      const row = help.addRow([a, b]);
+      row.font = { bold };
+      row.commit();
+    };
+    say('How to fill in the page "Products"', "", true);
+    say("One line is one product.");
+    say("Do not change the names of the columns.");
+    say("Save the file as Excel (.xlsx). Then open Products, press Excel import and pick the file.");
+    say("The system first shows all mistakes. Nothing is saved before you press Save.");
+    say("");
+    say("Column", "What to type", true);
+    for (const c of COLUMNS) say(c.label, c.help);
+    help.commit();
+    if (opts.examples) {
+      const ex = wb.addWorksheet("Examples");
+      ex.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
+      const top = ex.addRow(COLUMNS.map((c) => c.label));
+      top.font = { bold: true };
+      top.commit();
+      for (const p of EXAMPLES) ex.addRow(toRow(p)).commit();
+      ex.commit();
+    }
   });
-  let n = 0;
-  for (const p of products) {
-    ws.addRow(toRow(p));
-    if (++n % 500 === 0) await breathe();
-  }
-  const help = wb.addWorksheet("How to fill in");
-  help.columns = [{ width: 34 }, { width: 90 }];
-  const say = (a: string, b = "", bold = false) => (help.addRow([a, b]).font = { bold });
-  say('How to fill in the page "Products"', "", true);
-  say("One line is one product.");
-  say("Do not change the names of the columns.");
-  say("Save the file as Excel (.xlsx). Then open Products, press Excel import and pick the file.");
-  say("The system first shows all mistakes. Nothing is saved before you press Save.");
-  say("");
-  say("Column", "What to type", true);
-  for (const c of COLUMNS) say(c.label, c.help);
-  if (opts.examples) {
-    const ex = wb.addWorksheet("Examples");
-    ex.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
-    ex.addRow(COLUMNS.map((c) => c.label)).font = { bold: true };
-    for (const p of EXAMPLES) ex.addRow(toRow(p));
-  }
-  return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 function toRow(p: ExportProduct) {

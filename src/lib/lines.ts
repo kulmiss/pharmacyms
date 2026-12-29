@@ -26,3 +26,12 @@ export async function inLines<T>(
 
 /** Lets the app answer other people in the middle of a long job. Call it every few rows. */
 export const breathe = () => new Promise<void>((r) => setImmediate(r));
+
+const g = globalThis as unknown as { __pmsBigFile?: Promise<unknown> };
+
+/** Big files are made one after the other. Many at the same moment would fill the memory of a small server. */
+export function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const mine = (g.__pmsBigFile ?? Promise.resolve()).then(work, work);
+  g.__pmsBigFile = mine.catch(() => {});
+  return mine;
+}

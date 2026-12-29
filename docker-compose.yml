@@ -13,6 +13,8 @@ services:
     logging: *logging
     image: postgres:16
     restart: unless-stopped
+    # Big reports share memory between their helpers. Docker gives only 64 MB. 2 years of sales used up to 30 MB in a test.
+    shm_size: 256m
     environment:
       # The database password. Set DB_PASSWORD in .env (letters and numbers only). Without it, it is "postgres".
       # You can change it at any time: the health check below changes the password inside the database too.

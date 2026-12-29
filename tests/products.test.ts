@@ -201,4 +201,18 @@ describe("Excel", () => {
     const file = await productsXlsx(Array.from({ length: 500 }, (_, i) => product({ name: `Product ${i}` })));
     expect(unpackedSize(file)).toBeGreaterThan(file.length * 2);
   });
+  it("20,000 products: other people do not have to wait while the file is made", async () => {
+    const all = Array.from({ length: 20_000 }, (_, i) => product({ name: `Product ${i}` }));
+    let longest = 0;
+    let last = performance.now();
+    const clock = setInterval(() => {
+      longest = Math.max(longest, performance.now() - last);
+      last = performance.now();
+    }, 5);
+    const file = await productsXlsx(all);
+    clearInterval(clock);
+    // Before, all others waited 2 to 7 seconds.
+    expect(longest).toBeLessThan(700);
+    expect((await readProducts(file, 2)).rows).toHaveLength(20_000);
+  }, 60_000);
 });
