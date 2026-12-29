@@ -28,7 +28,7 @@ export function ProductForm({
 }) {
   const toast = useToast();
   const once = useFormKey();
-  const { tax } = useApp();
+  const { tax, money } = useApp();
   const id = useId();
   const photoGoing = usePhotoGoing();
   const { data: ideas } = useSWR<ApiData<typeof GroupsGet>>("/products/groups", fetcher);
@@ -54,7 +54,7 @@ export function ProductForm({
   const medicine = f.kind === "MEDICINE";
 
   const save = async () => {
-    const u = fromUnitBoxes(units);
+    const u = fromUnitBoxes(units, money.decimals);
     if ("wrong" in u) return toast.error(u.wrong);
     const [percent, low] = [typedNumber(taxPercent), typedNumber(lowStock)];
     if (Number.isNaN(percent)) return toast.error(`Tax percent: ${BAD_NUMBER}`);

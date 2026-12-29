@@ -161,7 +161,7 @@ function AddWindow({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
   const [box, setBox] = useState<PickedBox>();
   const [busy, setBusy] = useState(false);
   const save = async () => {
-    const amount = typedNumber(f.amount);
+    const amount = typedNumber(f.amount, money.decimals);
     if (amount === null) return toast.error("Please type how much.");
     if (Number.isNaN(amount)) return toast.error(BAD_NUMBER);
     setBusy(true);

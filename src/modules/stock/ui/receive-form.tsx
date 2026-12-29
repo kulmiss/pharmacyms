@@ -93,7 +93,7 @@ export function ReceiveForm({
   };
 
   const total = lines.reduce(
-    (n, l) => n + roundTo((typedNumber(l.qty) || 0) * (typedNumber(l.cost) || 0), money.decimals),
+    (n, l) => n + roundTo((typedNumber(l.qty) || 0) * (typedNumber(l.cost, money.decimals) || 0), money.decimals),
     0,
   );
 
@@ -101,7 +101,11 @@ export function ReceiveForm({
     const out = [];
     for (const l of lines) {
       const name = fullName(l.product);
-      const [qty, cost, expiry] = [typedNumber(l.qty), typedNumber(l.cost), readExpiry(l.expiry, calendar)];
+      const [qty, cost, expiry] = [
+        typedNumber(l.qty),
+        typedNumber(l.cost, money.decimals),
+        readExpiry(l.expiry, calendar),
+      ];
       const wrong =
         !qty || !Number.isInteger(qty) || qty < 1
           ? "please type how many came (a whole number)."
@@ -152,7 +156,7 @@ export function ReceiveForm({
           {lines.map((l, i) => {
             const unit = l.product.units.find((u) => u.size === l.size)!;
             const qty = typedNumber(l.qty) || 0;
-            const cost = typedNumber(l.cost) || 0;
+            const cost = typedNumber(l.cost, money.decimals) || 0;
             const lastPrice = l.last === null ? null : roundTo(l.last * l.size, money.decimals);
             return (
               <li

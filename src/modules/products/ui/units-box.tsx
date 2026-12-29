@@ -35,7 +35,7 @@ export function toUnitBoxes(units: (Unit & { id: string; price: number; sell: bo
 }
 
 /** The boxes -> units with their size in the smallest unit. Or what is wrong, in easy words. */
-export function fromUnitBoxes(boxes: UnitBox[]): { units: UnitInput[] } | { wrong: string } {
+export function fromUnitBoxes(boxes: UnitBox[], decimals: number): { units: UnitInput[] } | { wrong: string } {
   const units: UnitInput[] = [];
   let size = 1;
   for (let i = boxes.length - 1; i >= 0; i--) {
@@ -49,7 +49,7 @@ export function fromUnitBoxes(boxes: UnitBox[]): { units: UnitInput[] } | { wron
         };
       size *= has;
     }
-    const price = typedNumber(b.price);
+    const price = typedNumber(b.price, decimals);
     if (Number.isNaN(price)) return { wrong: `Price of "${b.name}": ${BAD_NUMBER}` };
     units.unshift({
       ...(b.id ? { id: b.id } : {}),
@@ -73,7 +73,7 @@ export function UnitsBox({ value, onChange }: { value: UnitBox[]; onChange: (v: 
     // The last one is now the smallest: nothing is inside it.
     onChange(next.map((u, j) => (j === next.length - 1 ? { ...u, has: "" } : u)));
   };
-  const done = fromUnitBoxes(value);
+  const done = fromUnitBoxes(value, money.decimals);
   const units = "units" in done ? done.units : null;
   return (
     <div className="space-y-3">

@@ -65,7 +65,7 @@ async function makeForm() {
 
 async function read(file: Buffer) {
   const lines = await readSheet(file);
-  const { calendar } = await getSettings();
+  const { calendar, pharmacy } = await getSettings();
   const col = (name: string) => plain(name);
   if (lines[0] && !lines[0].cells.has(col("Product code")))
     fail(400, 'The column "Product code" is not in the file. Please use the file from this page.');
@@ -96,7 +96,7 @@ async function read(file: Buffer) {
     const expiry = readExpiry(get("Expiry date"), calendar);
     if (expiry === "wrong") bad("Expiry date", "Please type it like 03/2027.");
     if (!expiry && p.kind === "MEDICINE") bad("Expiry date", "Please type the expiry date.");
-    const price = typedNumber(get("Buying price of unit 1"));
+    const price = typedNumber(get("Buying price of unit 1"), pharmacy.decimals);
     if (price === null) bad("Buying price of unit 1", "Please type the buying price. Type 0 when you do not know it.");
     else if (Number.isNaN(price) || price < 0) bad("Buying price of unit 1", "Please type a clear number.");
     if (problems.length > count || !qty) continue;

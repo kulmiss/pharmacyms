@@ -16,7 +16,7 @@ const box = (name: string, has: string, price = "", more: Partial<UnitBox> = {})
 
 describe("units in the form", () => {
   it("1 box = 10 strips, 1 strip = 10 pills: a box has 100", () => {
-    const r = fromUnitBoxes([box("box", "10", "100"), box("strip", "10", "11"), box("pill", "", "1.20")]);
+    const r = fromUnitBoxes([box("box", "10", "100"), box("strip", "10", "11"), box("pill", "", "1.20")], 2);
     expect(r).toMatchObject({
       units: [
         { name: "box", size: 100, price: 100 },
@@ -27,7 +27,7 @@ describe("units in the form", () => {
   });
   it("there and back gives the same boxes", () => {
     const boxes = [box("box", "3", "270"), box("strip", "28", "95"), box("pill", "", "")];
-    const r = fromUnitBoxes(boxes) as {
+    const r = fromUnitBoxes(boxes, 2) as {
       units: { name: string; size: number; price: number; sell: boolean; barcode: string | null }[];
     };
     expect(toUnitBoxes(r.units.map((u, i) => ({ ...u, id: `u${i}` })))).toEqual(
@@ -36,9 +36,9 @@ describe("units in the form", () => {
   });
   it("wrong numbers and empty names get a clear text", () => {
     for (const has of ["", "0", "1", "2.5", "ten", "-3"])
-      expect(fromUnitBoxes([box("box", has), box("pill", "")])).toHaveProperty("wrong");
-    expect(fromUnitBoxes([box("", "")])).toHaveProperty("wrong");
-    expect(fromUnitBoxes([box("pill", "", "abc")])).toHaveProperty("wrong");
+      expect(fromUnitBoxes([box("box", has), box("pill", "")], 2)).toHaveProperty("wrong");
+    expect(fromUnitBoxes([box("", "")], 2)).toHaveProperty("wrong");
+    expect(fromUnitBoxes([box("pill", "", "abc")], 2)).toHaveProperty("wrong");
   });
 });
 

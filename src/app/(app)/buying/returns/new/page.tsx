@@ -124,7 +124,7 @@ function Form({
   const save = async () => {
     if (typeof list === "string") return toast.error(list);
     if (!list.length) return toast.error("Please type how many you give back.");
-    const total = typedNumber(f.total);
+    const total = typedNumber(f.total, money.decimals);
     if (Number.isNaN(total)) return toast.error(BAD_NUMBER);
     setBusy(true);
     try {

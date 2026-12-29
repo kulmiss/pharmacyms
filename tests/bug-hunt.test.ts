@@ -23,6 +23,16 @@ describe("numbers that people type", () => {
   it.each(["abc", "1,00,0", "12.5.1", "5kg", "1.000,50", ","])("%j is not a clear number", (t) =>
     expect(typedNumber(t)).toBeNaN(),
   );
+  // Bug: in Indonesia, Turkey or Germany a thousand is typed like 1.000. It was saved as 1.
+  it.each(["1.000", "12.500", "150.000", "-1.000"])("%j can be a thousand: not clear", (t) =>
+    expect(typedNumber(t)).toBeNaN(),
+  );
+  it("money with 3 numbers after the dot: 1.500 is one and a half", () => {
+    expect(typedNumber("1.500", 3)).toBe(1.5);
+    expect(typedNumber("0.500")).toBe(0.5);
+    expect(typedNumber("1.125")).toBe(1.125); // a buying price of one pill
+    expect(typedNumber("1000.000")).toBe(1000);
+  });
 });
 
 describe("second backup copy", () => {

@@ -81,11 +81,11 @@ export function OrderForm({
         );
     } catch {} // only a help: the worker can type the price
   };
-  const total = lines.reduce((n, l) => n + (typedNumber(l.qty) || 0) * (typedNumber(l.cost) || 0), 0);
+  const total = lines.reduce((n, l) => n + (typedNumber(l.qty) || 0) * (typedNumber(l.cost, money.decimals) || 0), 0);
   const save = async () => {
     const out = [];
     for (const l of lines) {
-      const [qty, cost] = [typedNumber(l.qty), typedNumber(l.cost)];
+      const [qty, cost] = [typedNumber(l.qty), typedNumber(l.cost, money.decimals)];
       if (!qty || !Number.isInteger(qty) || qty < 1)
         return toast.error(`${fullName(l.product)}: please type how many (a whole number).`);
       if (Number.isNaN(cost)) return toast.error(`${fullName(l.product)}: buying price: ${BAD_NUMBER}`);
@@ -122,7 +122,7 @@ export function OrderForm({
         <ol className="space-y-3">
           {lines.map((l, i) => {
             const unit = l.product.units.find((u) => u.size === l.size)!;
-            const together = (typedNumber(l.qty) || 0) * (typedNumber(l.cost) || 0);
+            const together = (typedNumber(l.qty) || 0) * (typedNumber(l.cost, money.decimals) || 0);
             return (
               <li
                 key={l.key}
@@ -156,7 +156,7 @@ export function OrderForm({
                       value={l.size}
                       onChange={(e) => {
                         const size = Number(e.target.value);
-                        const cost = typedNumber(l.cost);
+                        const cost = typedNumber(l.cost, money.decimals);
                         // The price of another unit: the same price for one pill.
                         set(l.key, {
                           size,

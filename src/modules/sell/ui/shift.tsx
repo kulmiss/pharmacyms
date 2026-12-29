@@ -18,7 +18,7 @@ export function OpenShift({ start }: { start: Start }) {
     );
   const open = async (e: React.FormEvent) => {
     e.preventDefault();
-    const n = typedNumber(text) ?? 0;
+    const n = typedNumber(text, start.settings.money.decimals) ?? 0;
     if (!Number.isFinite(n) || n < 0) return setError(BAD_NUMBER);
     setBusy(true);
     setError(null);
@@ -69,7 +69,7 @@ export function CloseShift({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const close = async () => {
-    const n = typedNumber(text);
+    const n = typedNumber(text, start.settings.money.decimals);
     if (n === null) return setError("Please count the money in the cash box and type it.");
     if (!Number.isFinite(n) || n < 0) return setError(BAD_NUMBER);
     setBusy(true);

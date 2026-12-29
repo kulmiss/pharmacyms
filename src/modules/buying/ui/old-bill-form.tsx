@@ -25,7 +25,7 @@ export function OldBillForm({
   const [f, setF] = useState({ billNo: "", total: "", dueDate: "" });
   const [busy, setBusy] = useState(false);
   const save = async () => {
-    const total = typedNumber(f.total);
+    const total = typedNumber(f.total, money.decimals);
     if (Number.isNaN(total)) return toast.error(BAD_NUMBER);
     setBusy(true);
     try {

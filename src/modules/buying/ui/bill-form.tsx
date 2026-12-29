@@ -29,11 +29,11 @@ export function BillForm({
     Object.fromEntries(d.lines.map((l) => [l.id, String(l.cost ?? "")])),
   );
   const [busy, setBusy] = useState(false);
-  const total = d.lines.reduce((n, l) => n + l.qty * (typedNumber(cost[l.id]) || 0), 0);
+  const total = d.lines.reduce((n, l) => n + l.qty * (typedNumber(cost[l.id], money.decimals) || 0), 0);
   const save = async () => {
     const lines = [];
     for (const l of d.lines) {
-      const n = typedNumber(cost[l.id]);
+      const n = typedNumber(cost[l.id], money.decimals);
       if (n === null) return toast.error(`${l.name}: please type the buying price. Type 0 when it was free.`);
       if (Number.isNaN(n)) return toast.error(`${l.name}: ${BAD_NUMBER}`);
       lines.push({ id: l.id, cost: n });

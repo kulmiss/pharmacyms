@@ -30,7 +30,7 @@ export function PayForm({
   const [box, setBox] = useState<PickedBox>();
   const [busy, setBusy] = useState(false);
   const [kind, placeId] = f.way.split("|") as [PayKind, string];
-  const amount = typedNumber(f.amount);
+  const amount = typedNumber(f.amount, money.decimals);
   const tooMuch = !!amount && amount > owe;
   const save = async () => {
     if (Number.isNaN(amount)) return toast.error(BAD_NUMBER);

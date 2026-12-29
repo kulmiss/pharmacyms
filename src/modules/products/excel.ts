@@ -357,7 +357,7 @@ export async function readProducts(data: Buffer, decimals: number) {
       return v;
     };
     const number = (key: Key, what: string) => {
-      const n = typedNumber(get(key));
+      const n = typedNumber(get(key), decimals);
       if (n !== null && Number.isNaN(n)) bad(key, `${what} must be a number.`);
       return n !== null && Number.isNaN(n) ? null : n;
     };

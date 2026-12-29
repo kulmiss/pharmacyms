@@ -138,7 +138,7 @@ function CloseWindow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const go = async () => {
-    const n = typedNumber(text);
+    const n = typedNumber(text, money.decimals);
     if (n === null) return setError("Please count the money in the cash box and type it.");
     if (!Number.isFinite(n) || n < 0) return setError(BAD_NUMBER);
     setBusy(true);

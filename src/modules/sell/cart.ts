@@ -125,7 +125,7 @@ export function viewCart(
   });
   const sums = lines.map((l) => ({ price: l.price, qty: l.line.qty, taxPercent: l.taxPercent }));
   const { subtotal } = saleMoney(sums, 0, rules.tax.inside, rules.decimals);
-  const typed = typedNumber(cart.off.text) ?? 0;
+  const typed = typedNumber(cart.off.text, rules.decimals) ?? 0;
   const badDiscount =
     !Number.isFinite(typed) || typed < 0 || typed > (cart.off.kind === "percent" ? 100 : Math.max(subtotal, 0));
   const discount = badDiscount ? 0 : cart.off.kind === "percent" ? percentOff(subtotal, typed, rules.decimals) : typed;
@@ -193,7 +193,7 @@ export function payPlan(total: number, places: PlacePay[], givenText: string, de
   let problem: string | null = null;
   let placed = 0;
   for (const p of places) {
-    const n = typedNumber(p.amount);
+    const n = typedNumber(p.amount, decimals);
     if (n === null || !Number.isFinite(n) || n <= 0) problem ??= `Please type how much is paid with ${p.name}.`;
     else {
       if (whole(n) !== n) problem ??= `The money of ${p.name} has too many numbers after the dot.`;
@@ -203,7 +203,7 @@ export function payPlan(total: number, places: PlacePay[], givenText: string, de
   }
   const cash = whole(total - placed);
   if (cash < 0) problem ??= "This is more than the total.";
-  const typed = typedNumber(givenText);
+  const typed = typedNumber(givenText, decimals);
   const given = cash > 0 ? (typed ?? cash) : 0;
   if (cash > 0 && !Number.isFinite(given)) problem ??= "Please type a clear number for the cash.";
   else if (cash > 0 && given < cash) problem ??= "The cash is not enough.";
