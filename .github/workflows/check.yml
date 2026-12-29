@@ -6,6 +6,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run one test many times in all browsers (for a test that fails sometimes).
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Only browser tests with these words"
+        required: true
+      times:
+        description: "How many times each one"
+        default: "20"
 # A newer change stops the tests of the older one.
 concurrency:
   group: check-${{ github.ref }}
@@ -93,14 +102,18 @@ jobs:
           for i in $(seq 1 120); do curl -sf http://localhost:3100/api/health && exit 0; sleep 1; done
           cat test-app.log; exit 1
       - name: API tests
-        if: matrix.part == 1
+        if: matrix.part == 1 && !inputs.only
         run: npm run test:api
       - name: Browser tests (Chrome, Firefox, Safari engine, phones and tablet)
-        run: npm run test:e2e -- --shard=${{ matrix.part }}/3
+        run: |
+          if [ -n "$ONLY" ]; then npm run test:e2e -- --shard=${{ matrix.part }}/3 -g "$ONLY" --repeat-each="$TIMES" --retries=0
+          else npm run test:e2e -- --shard=${{ matrix.part }}/3; fi
         env:
           PW_ALL_BROWSERS: "1"
-      - name: Show what the browser saw in each failed test
-        if: failure()
+          ONLY: ${{ inputs.only }}
+          TIMES: ${{ inputs.times }}
+      - name: Show what the browser saw in each failed test (also when the second try passed)
+        if: always()
         run: |
           for f in test-results/*/error-context.md; do
             [ -f "$f" ] || continue
