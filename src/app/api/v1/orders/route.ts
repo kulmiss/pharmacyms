@@ -3,6 +3,7 @@ import { route, body, query } from "@/lib/api";
 import { can } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pageArgs } from "@/lib/paging";
+import { hasText } from "@/lib/same-text";
 import { OrderInput } from "@/modules/buying/rules";
 import { saveOrder } from "@/modules/buying/service";
 import { listBranch } from "@/modules/stock/branch";
@@ -21,7 +22,7 @@ export const GET = route({ perm: ["buying.view", "stock.receive"], feature: "buy
     ...(search
       ? {
           OR: [
-            { supplier: { name: { contains: search, mode: "insensitive" } } },
+            { supplier: { name: hasText(search) } },
             ...(/^\d{1,9}$/.test(search) ? [{ number: Number(search) }] : []),
           ],
         }

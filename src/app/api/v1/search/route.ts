@@ -2,6 +2,7 @@ import { route, query } from "@/lib/api";
 import { db } from "@/lib/db";
 import { branchScope, can } from "@/lib/auth";
 import { searchDigits } from "@/lib/phone";
+import { hasText } from "@/lib/same-text";
 import { fullName } from "@/modules/products/rules";
 import { searchProducts } from "@/modules/products/service";
 import { hideSuperAdmin } from "@/modules/workers/service";
@@ -17,7 +18,7 @@ export const GET = route({}, async ({ req, user }) => {
         where: {
           ...branchScope(user),
           ...hideSuperAdmin(user),
-          ...(isPhone ? { phone: { contains: digits } } : { name: { contains: q, mode: "insensitive" } }),
+          ...(isPhone ? { phone: { contains: digits } } : { name: hasText(q) }),
         },
         take: 4,
         select: { id: true, name: true, phone: true },

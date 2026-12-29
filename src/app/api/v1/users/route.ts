@@ -11,6 +11,7 @@ import { emailAddressChanged } from "@/modules/email/alerts";
 import { checkNewPassword } from "@/lib/password-rules";
 import { lockMinutesLeft } from "@/lib/login-guard";
 import { getSettings } from "@/lib/settings";
+import { hasText } from "@/lib/same-text";
 
 const userSelect = {
   id: true,
@@ -38,7 +39,7 @@ export const GET = route({ perm: "users.view" }, async ({ req, user }) => {
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: "insensitive" } },
+              { name: hasText(search) },
               ...(searchDigits(search).length >= 3 ? [{ phone: { contains: searchDigits(search) } }] : []),
             ],
           }

@@ -2,7 +2,12 @@
 import { fail } from "@/lib/api";
 import type { Tx } from "@/modules/stock/move";
 
-const lockOrder = (tx: Tx, id: string) => tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`;
+/**
+ * "NO KEY": two people still wait for each other, but a delivery that points to this order can be saved. With a full
+ * lock, correcting the bill of one delivery and receiving more of the same order waited for each other for ever.
+ */
+const lockOrder = (tx: Tx, id: string) =>
+  tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR NO KEY UPDATE`;
 
 /** The order, when products can still come. Another worker who receives the same order waits here. */
 export async function openOrder(tx: Tx, id: string, branchId: string | null) {

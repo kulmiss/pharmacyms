@@ -3,6 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { fail } from "@/lib/api";
 import { roundTo } from "@/lib/money";
+import { sameText } from "@/lib/same-text";
 import type { Tx } from "@/modules/stock/move";
 
 /** Everybody who changes the bills or payments of one supplier waits here. Call it BEFORE lockStock. */
@@ -20,7 +21,7 @@ export async function usableSupplier(tx: Tx, id: string, mustBeOn = true) {
 export async function newBillNo(tx: Tx, supplierId: string, billNo: string, own?: string) {
   if (!billNo) return;
   const same = await tx.delivery.findFirst({
-    where: { supplierId, billNo: { equals: billNo, mode: "insensitive" }, ...(own ? { id: { not: own } } : {}) },
+    where: { supplierId, billNo: sameText(billNo), ...(own ? { id: { not: own } } : {}) },
     select: { number: true },
   });
   if (same)

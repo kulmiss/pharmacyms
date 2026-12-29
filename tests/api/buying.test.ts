@@ -131,6 +131,30 @@ describe("orders", () => {
     expect(sum._sum.qty).toBe(500);
     expect(await debt(s)).toBe(120 + 180 + 20);
   });
+  it("correct the bill of one delivery, while the next one of the same order comes in: nobody waits for ever", async () => {
+    const [s, p] = [await supplier(), await product()];
+    const id = (await order(s, [{ productId: p, unitSize: 100, qty: 5000, cost: 60 }])).data.order.id;
+    const first = (await receive([line(p, { qty: 1 })], { orderId: id })).data.delivery.id;
+    const l = (await testDb.deliveryLine.findFirstOrThrow({ where: { deliveryId: first } })).id;
+    // Paid too much already: then a new price also changes how much of this bill is paid.
+    expect((await pay(s, { deliveryId: first, amount: 500, more: true })).status).toBe(200);
+    const answers = [];
+    for (let i = 1; i <= 25; i++)
+      answers.push(
+        ...(await Promise.all([
+          call(owner, "PATCH", `/deliveries/${first}`, {
+            supplierId: s,
+            billNo: "",
+            dueDate: null,
+            lines: [{ id: l, cost: 60 + i }],
+          }),
+          receive([line(p, { qty: 1 })], { orderId: id }),
+          receive([line(p, { qty: 1 })], { orderId: id }),
+        ])),
+      );
+    expect(answers.filter((r) => r.status !== 200).map((r) => r.data)).toEqual([]);
+    expect(await debt(s)).toBe(85 + 50 * 60 - 500);
+  }, 60_000);
   it("change and stop", async () => {
     const [s, p, q] = [await supplier(), await product(), await product()];
     const id = (await order(s, [{ productId: p, unitSize: 100, qty: 5, cost: 60 }])).data.order.id;

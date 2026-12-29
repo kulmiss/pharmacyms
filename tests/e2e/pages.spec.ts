@@ -1,6 +1,17 @@
+import type { Page } from "@playwright/test";
 import { NAV } from "../../src/components/nav";
 import { test, expect } from "./fixtures";
 import { loginAs, noSideScroll, PHONES } from "./helpers";
+
+/** Boxes and buttons that a screen reader cannot say, because they have no name. */
+const noName = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLInputElement>("button, a[href], input, select, textarea")]
+      .filter((e) => e.offsetParent && !e.closest("[aria-hidden=true]"))
+      .filter((e) => !["aria-label", "aria-labelledby", "title", "placeholder"].some((a) => e.getAttribute(a)))
+      .filter((e) => !e.textContent?.trim() && !e.labels?.length && !e.querySelector("img[alt]:not([alt=''])"))
+      .map((e) => e.outerHTML.slice(0, 150)),
+  );
 
 // Every page of the menu opens for every kind of worker: no error, and nothing is wider than the screen.
 for (const who of ["superAdmin", "owner", "manager", "pharmacist", "cashier", "stock", "accountant"] as const)
@@ -27,6 +38,7 @@ for (const who of ["superAdmin", "owner", "manager", "pharmacist", "cashier", "s
       await expect(page.getByRole("heading").first()).toBeVisible();
       await expect(page.locator(".animate-pulse")).toHaveCount(0);
       await noSideScroll(page);
+      errors.push(...(await noName(page)).map((x) => `${href}: no name: ${x}`));
     }
     expect(errors).toEqual([]);
   });

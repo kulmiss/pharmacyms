@@ -1,11 +1,11 @@
 "use client";
 import { useState } from "react";
 import { Banknote, Landmark, Smartphone, X } from "lucide-react";
-import { Alert, Button, Field, Input, Modal, clsx } from "@/components/ui";
+import { Alert, Button, Field, Input, Modal, clsx, useToast } from "@/components/ui";
 import { errorText } from "@/lib/client";
 import { formatAmount, formatMoney } from "@/lib/money";
 import { cashIdeas, payPlan, type CartView, type PlacePay } from "../cart";
-import { finishSale, newId, sellState, type Start } from "../engine";
+import { finishSale, newId, sellState, SoldAlready, type Start } from "../engine";
 import type { SavedReceipt } from "../idb";
 
 /** Enter in a text box does the main thing of the window. */
@@ -36,6 +36,7 @@ export function PayWindow({
   const [given, setGiven] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const plan = payPlan(money.total, places, given, decimals);
   const show = (n: number) => formatMoney(n, s.money);
   const all = [
@@ -127,6 +128,11 @@ export function PayWindow({
       );
       onDone({ receipt: done.receipt, change: plan.change });
     } catch (e) {
+      // There is nothing to pay any more, so this window closes. The words must stay on the screen.
+      if (e instanceof SoldAlready) {
+        toast.error(e.message);
+        return onClose();
+      }
       setError(errorText(e));
       setBusy(false);
     }

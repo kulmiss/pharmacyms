@@ -2,11 +2,11 @@
 import { mkdtempSync, readFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page, Route } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { testDb } from "../api/db";
 import { branch, call, login, loginWithCode } from "../api/helpers";
-import { countPrints, expectPrinted, loginAs, noSideScroll, PASSWORD, PHONES } from "./helpers";
+import { countPrints, expectPrinted, loginAs, noSideScroll, PASSWORD, PHONES, see } from "./helpers";
 
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 const PIN = "4826";
@@ -231,6 +231,47 @@ test("two windows: only one sells, and the other one can take over", async ({ br
   await expect(a.getByTestId("find")).toBeVisible();
 });
 
+test("two windows with the same open sale: it is sold one time, and nothing gets stuck", async ({ browser }) => {
+  const p = await newProduct();
+  const a = await loginAs(browser, PHONES.cashier);
+  await counter(a);
+  const add = async (w: Page) => {
+    await w.getByTestId("find").fill(p.name);
+    await w.getByTestId("find").press("Enter");
+  };
+  await add(a);
+  await expect(a.getByTestId("cart-line")).toHaveCount(1);
+  // The second window never shows the open sale, also not for a moment.
+  const b = await a.context().newPage();
+  await b.addInitScript(() => {
+    const w = window as unknown as { shown: boolean };
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="find"]')) w.shown = true;
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await b.goto("/sell");
+  await expect(b.getByText("Sell is open in another window")).toBeVisible();
+  expect(await b.evaluate(() => (window as unknown as { shown?: boolean }).shown)).toBeUndefined();
+  // A browser that cannot know about other windows (no https): both show the same open sale.
+  const c = await a.context().newPage();
+  await c.addInitScript(() => Object.defineProperty(navigator, "locks", { value: undefined }));
+  await c.goto("/sell");
+  await expect(c.getByTestId("cart-line")).toHaveCount(1);
+  await a.getByTestId("pay").click();
+  await a.getByTestId("finish").click();
+  await expect(a.getByText(/is saved$/)).toBeVisible();
+  await add(c);
+  await expect(c.getByTestId("cart-line").getByLabel(/how many$/)).toHaveValue("2");
+  await c.getByTestId("pay").click();
+  await c.getByTestId("finish").click();
+  await expect(see(c, "finished in another window already")).toBeVisible();
+  await c.keyboard.press("Escape");
+  await expect(c.getByTestId("cart-line")).toHaveCount(0);
+  await sellOne(c, p.name);
+  await expect(c.getByText(/on this computer/)).toHaveCount(0);
+  expect(await stockOf(p.id)).toBe(980);
+});
+
 test("log out without internet: the login really ends when the internet is back; other pages show what waits", async ({
   browser,
   line,
@@ -347,4 +388,29 @@ test("the computer is switched off and on", async ({ browser, line }) => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("half an answer, or the login page of a Wi-Fi: the computer keeps selling, and nothing is lost", async ({
+  browser,
+}) => {
+  test.slow();
+  const p = await newProduct();
+  const page = await loginAs(browser, PHONES.cashier);
+  await counter(page);
+  for (const [text, type] of [
+    ['{"start":{"now":"2026-12', "application/json"],
+    ["<html>Welcome! Please accept our rules.</html>", "text/html"],
+  ]) {
+    const bad = (r: Route) => r.fulfill({ status: 200, contentType: type, body: text });
+    await page.route("**/api/v1/sell/**", bad);
+    await page.evaluate(() => window.dispatchEvent(new Event("online"))); // it asks for news now
+    await page.waitForTimeout(500);
+    await sellOne(page, p.name);
+    await expect(page.getByText(/1 waits on this computer/)).toBeVisible();
+    await page.unroute("**/api/v1/sell/**", bad);
+    await page.reload();
+    await expect(page.getByTestId("find")).toBeVisible();
+    await expect(page.getByText(/waits on this computer/)).toHaveCount(0, { timeout: 30_000 });
+  }
+  expect(await stockOf(p.id)).toBe(980);
 });

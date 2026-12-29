@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { money } from "@/lib/limits";
 import { formatMoney, roundTo } from "@/lib/money";
 import { getSettings, moneyOf } from "@/lib/settings";
+import { hasText } from "@/lib/same-text";
 import { listBranch, workBranch } from "@/modules/stock/branch";
 import { useBox } from "./cash";
 import { countAgain } from "./shifts";
@@ -77,7 +78,7 @@ export function moneyOutWhere(user: CurrentUser, q: URLSearchParams): Prisma.Mon
   const branchId = listBranch(user, q.get("branchId"));
   const [from, to] = [dayParam(q.get("from"), false, user.timeZone), dayParam(q.get("to"), true, user.timeZone)];
   const search = q.get("q")?.trim();
-  const has = { contains: search, mode: "insensitive" as const };
+  const has = hasText(search);
   return {
     ...(branchId ? { branchId } : {}),
     ...(from || to ? { at: { gte: from, lte: to } } : {}),

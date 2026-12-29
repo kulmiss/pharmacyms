@@ -3,6 +3,7 @@ import { route, body, fail } from "@/lib/api";
 import { db } from "@/lib/db";
 import { BranchFields } from "@/modules/branches/rules";
 import { logActivity, diff } from "@/lib/activity";
+import { sameText } from "@/lib/same-text";
 
 const Schema = BranchFields.partial().extend({
   active: z.boolean().optional(),
@@ -15,7 +16,7 @@ export const PATCH = route({ perm: "branches.manage" }, async ({ req, user, para
   if (
     data.name &&
     (await db.branch.findFirst({
-      where: { id: { not: before.id }, name: { equals: data.name, mode: "insensitive" } },
+      where: { id: { not: before.id }, name: sameText(data.name) },
       select: { id: true },
     }))
   )

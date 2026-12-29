@@ -2,6 +2,7 @@ import { route, body, query, dayParam } from "@/lib/api";
 import { can } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pageArgs } from "@/lib/paging";
+import { hasText } from "@/lib/same-text";
 import { listBranch } from "@/modules/stock/branch";
 import { DeliveryInput, saveDelivery } from "@/modules/stock/deliveries";
 import { dayOf } from "@/modules/stock/rules";
@@ -19,8 +20,8 @@ export const GET = route({ perm: ["stock.receive", "buying.view"] }, async ({ re
     ...(search
       ? {
           OR: [
-            { billNo: { contains: search, mode: "insensitive" as const } },
-            { supplier: { name: { contains: search, mode: "insensitive" as const } } },
+            { billNo: hasText(search) },
+            { supplier: { name: hasText(search) } },
             ...(/^\d{1,9}$/.test(search) ? [{ number: Number(search) }] : []),
           ],
         }

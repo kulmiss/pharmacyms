@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { isOurFile } from "@/lib/storage";
 import { toNum } from "@/lib/money";
+import { likeText, sameText } from "@/lib/same-text";
 import { fullName, plain, priceProblem, sameKey, searchTextOf, type ProductInput } from "./rules";
 
 export const productInclude = { units: { orderBy: { size: "desc" as const } } };
@@ -63,7 +64,7 @@ export async function writeProduct(tx: Tx, user: CurrentUser, before: Row | null
 
 async function checkSame(tx: Tx, id: string | null, data: ProductInput) {
   const near = await tx.product.findMany({
-    where: { id: id ? { not: id } : undefined, name: { equals: data.name, mode: "insensitive" } },
+    where: { id: id ? { not: id } : undefined, name: sameText(data.name) },
     select: { name: true, strength: true, form: true, maker: true, active: true },
   });
   const same = near.find((p) => sameKey(p) === sameKey(data));
@@ -182,8 +183,6 @@ export async function setProductActive(user: CurrentUser, id: string, active: bo
   });
   return p;
 }
-
-const likeText = (s: string) => `%${s.replace(/[\\%_]/g, "\\$&")}%`;
 
 /**
  * The ids of the products for a search text. First: every word is in the names, or it is a barcode.

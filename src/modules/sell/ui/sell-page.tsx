@@ -60,12 +60,13 @@ export function SellPage() {
     window.addEventListener(IDLE_END, stay);
     return () => window.removeEventListener(IDLE_END, stay);
   }, []);
+  if (mine === null) return <Skeleton rows={8} />;
   if (!mine)
     return (
       <Empty
         title="Sell is open in another window"
         text="Only one window of this computer can sell. The open sale is not lost."
-        action={<Button onClick={() => void here()}>Sell in this window</Button>}
+        action={<Button onClick={here}>Sell in this window</Button>}
       />
     );
   return (

@@ -304,7 +304,10 @@ export async function readSheet(data: Buffer): Promise<{ row: number; cells: Map
           continue;
         }
         if (out.length >= MAX_ROWS) fail(400, `This file has more than ${MAX_ROWS} lines. Please make smaller files.`);
-        out.push({ row: row.number, cells: new Map(names.map((name, i) => [name, (texts[i] ?? "").slice(0, 1000)])) });
+        out.push({
+          row: row.number,
+          cells: new Map(names.map((name, i) => [name, (texts[i] ?? "").slice(0, 1000).toWellFormed()])),
+        });
       }
     }
   } catch (e) {

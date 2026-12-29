@@ -3,6 +3,7 @@ import { route, body, fail } from "@/lib/api";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { getSettings, saveSetting } from "@/lib/settings";
+import { sameText } from "@/lib/same-text";
 import { BranchFields } from "@/modules/branches/rules";
 import { SettingsSchema } from "@/modules/settings/rules";
 
@@ -24,7 +25,7 @@ export const POST = route({ perm: "settings.manage", once: true }, async ({ req,
   if (now.pharmacy.setupDone) fail(409, "The setup is done already. You can change everything in Settings.");
   const branch = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('branch-name'))`;
-    const same = await tx.branch.findFirst({ where: { name: { equals: data.branch.name, mode: "insensitive" } } });
+    const same = await tx.branch.findFirst({ where: { name: sameText(data.branch.name) } });
     return same ?? tx.branch.create({ data: data.branch });
   });
   await saveSetting("branding", { ...now.branding, ...data.branding });

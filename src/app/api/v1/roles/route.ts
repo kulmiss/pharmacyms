@@ -10,6 +10,7 @@ import {
   companyPermsInBranchRole,
   permLabel,
 } from "@/lib/permissions";
+import { sameText } from "@/lib/same-text";
 
 export const GET = route({ perm: ["roles.manage", "users.view"] }, async ({ user }) => {
   const roles = await db.role.findMany({
@@ -49,7 +50,7 @@ export const POST = route({ perm: "roles.manage" }, async ({ req, user }) => {
   const company = companyPermsInBranchRole(perms, data.allBranches);
   if (company.length)
     fail(400, `"${permLabel(company[0])}" is for the whole company. Tick "Sees all branches" too, or take it away.`);
-  if (await db.role.findFirst({ where: { name: { equals: data.name, mode: "insensitive" } }, select: { id: true } }))
+  if (await db.role.findFirst({ where: { name: sameText(data.name) }, select: { id: true } }))
     fail(400, "A role with this name already exists.", "name");
   const r = await db.role.create({ data: { ...data, permissions: perms } });
   await logActivity({

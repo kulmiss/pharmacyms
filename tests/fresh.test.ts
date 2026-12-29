@@ -42,3 +42,25 @@ describe("answers from before a save", () => {
     expect(asked).toBe(4); // three times, then it stops: it never asks for ever
   });
 });
+
+describe("an answer that is not from our system, or only a part of it", () => {
+  const answer = (text: string, status = 200) => vi.stubGlobal("fetch", async () => new Response(text, { status }));
+  const get = () =>
+    api("/sell/start").then(
+      () => ["saved"],
+      (e: { status: number; message: string }) => [e.status, e.message],
+    );
+  it("is the same as no answer, never the same as saved", async () => {
+    const none = [0, "No connection. Check your internet, then try again."];
+    for (const text of ['{"start":{"now":"2026', "", "<html>Welcome to our Wi-Fi</html>", "7"]) {
+      answer(text);
+      expect(await get(), text).toEqual(none);
+    }
+    answer("<html>Not here</html>", 404);
+    expect(await get()).toEqual(none);
+    answer("<html>Bad gateway</html>", 502);
+    expect((await get())[0]).toBe(502);
+    answer('{"error":"Sold out"}', 409);
+    expect(await get()).toEqual([409, "Sold out"]);
+  });
+});

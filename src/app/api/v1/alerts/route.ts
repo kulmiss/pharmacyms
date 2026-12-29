@@ -3,6 +3,7 @@ import { route, query } from "@/lib/api";
 import { pageArgs } from "@/lib/paging";
 import { db } from "@/lib/db";
 import { alertWhere } from "@/lib/alerts";
+import { hasText } from "@/lib/same-text";
 
 export const GET = route({}, async ({ req, user }) => {
   const where = alertWhere(user);
@@ -33,8 +34,7 @@ export const GET = route({}, async ({ req, user }) => {
   if (level) and.push({ level });
   if (q.get("unread") === "1") and.push({ reads: { none: { userId: user.id } } });
   const s = q.get("q")?.trim();
-  if (s)
-    and.push({ OR: [{ title: { contains: s, mode: "insensitive" } }, { body: { contains: s, mode: "insensitive" } }] });
+  if (s) and.push({ OR: [{ title: hasText(s) }, { body: hasText(s) }] });
   const all = { AND: and };
   const [alerts, total] = await Promise.all([
     db.alert.findMany({

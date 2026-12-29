@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/app-context";
 import { dayKey } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -34,32 +34,46 @@ export function useCounterNews() {
 /**
  * Only one window of this computer sells at a time. Two windows would show the same open sale, and without internet
  * one does not know what the other one did. "here" takes it from the other window.
+ * mine: null = we do not know yet. Nobody can sell until we know.
  */
 export function useOnlyWindow() {
-  const [mine, setMine] = useState(true);
-  const take = useCallback((steal: boolean) => {
-    if (!navigator.locks) return () => {};
-    let free = () => {};
+  const [mine, setMine] = useState<boolean | null>(null);
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
     let left = false;
-    navigator.locks
-      .request("pharmacyms-counter", steal ? { steal: true } : { signal: AbortSignal.timeout(1500) }, () => {
-        if (left) return;
-        setMine(true);
-        return new Promise<void>((ok) => (free = ok));
-      })
-      .catch(() => !left && setMine(false)); // another window has it, or took it
+    let free = () => {};
+    const say = (v: boolean) => !left && setMine(v);
+    if (!navigator.locks) {
+      const t = setTimeout(() => say(true));
+      return () => clearTimeout(t);
+    }
+    const hold = () => new Promise<void>((ok) => (left ? ok() : (free = ok)));
+    // The other window sold something in the meantime: first read everything again.
+    const after = async () => {
+      if (left) return;
+      await loadAgain();
+      say(true);
+      await hold();
+    };
+    const ask = async () => {
+      if (turn) return navigator.locks.request("pharmacyms-counter", { steal: true }, after);
+      const got = await navigator.locks.request("pharmacyms-counter", { ifAvailable: true }, async (lock) => {
+        if (!lock) return false;
+        say(true);
+        await hold();
+        return true;
+      });
+      // Maybe it is only this page from before, that is closing now.
+      if (!got && !left)
+        await navigator.locks.request("pharmacyms-counter", { signal: AbortSignal.timeout(1500) }, after);
+    };
+    ask().catch(() => say(false)); // another window has it, or took it
     return () => {
       left = true;
       free();
     };
-  }, []);
-  const [turn, setTurn] = useState(0);
-  useEffect(() => take(turn > 0), [take, turn]);
-  const here = async () => {
-    await loadAgain();
-    setTurn((n) => n + 1);
-  };
-  return { mine, here };
+  }, [turn]);
+  return { mine, here: () => setTurn((n) => n + 1) };
 }
 
 export const lookOf = (s: Start["settings"], logo = s.logoUrl): ReceiptLook => ({

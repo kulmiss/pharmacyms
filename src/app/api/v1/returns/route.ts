@@ -4,6 +4,7 @@ import { can } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pageArgs } from "@/lib/paging";
 import type { Paid } from "@/lib/sale";
+import { hasText } from "@/lib/same-text";
 import { listBranch } from "@/modules/stock/branch";
 
 /** Products that customers brought back: one line for each product. */
@@ -12,7 +13,7 @@ export const GET = route({ perm: ["returns.do", "sales.view"], feature: "returns
   const { take, skip } = pageArgs(q, {});
   const branchId = listBranch(user, q.get("branchId"));
   const search = q.get("q")?.trim();
-  const has = { contains: search, mode: "insensitive" as const };
+  const has = hasText(search);
   const [from, to] = [dayParam(q.get("from"), false, user.timeZone), dayParam(q.get("to"), true, user.timeZone)];
   const where: Prisma.SaleReturnLineWhereInput = {
     ret: { ...(branchId ? { branchId } : {}), ...(from || to ? { at: { gte: from, lte: to } } : {}) },

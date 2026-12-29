@@ -2,6 +2,7 @@
 import type { Batch, Prisma } from "@prisma/client";
 import { fail } from "@/lib/api";
 import { formatStock } from "@/lib/units";
+import { sameText } from "@/lib/same-text";
 import { fullName } from "@/modules/products/rules";
 import { dayOf, toDate, type MoveKind } from "./rules";
 
@@ -95,7 +96,7 @@ export async function findOrMakeBatch(tx: Tx, b: BatchInput): Promise<Batch> {
     where: {
       branchId: b.branchId,
       productId: b.productId,
-      batchNo: { equals: b.batchNo, mode: "insensitive" },
+      batchNo: sameText(b.batchNo),
       expiry: toDate(b.expiry),
       cost: b.cost,
       supplierId: b.supplierId ?? null,

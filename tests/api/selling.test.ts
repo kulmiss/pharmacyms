@@ -466,6 +466,18 @@ describe("sales that were made without internet", () => {
     const wrong = await sell([{ productId: p, unitSize: 1, qty: 1, price: 1.3 }], { offline: true, at });
     expect((await saved(wrong.data.id))!.problem).toContain("sold for 1.30 KES");
   });
+  it("with another tax: kept, and a manager looks", async () => {
+    const p = await product([{ qty: 30, expiry: GOOD }]);
+    const less = await sell([{ productId: p, unitSize: 1, qty: 1, taxPercent: 0 }], { offline: true });
+    expect((await saved(less.data.id))!.problem).toContain("sold with 0% tax, the tax is 15%");
+    const top = await sell([{ productId: p, unitSize: 1, qty: 1, taxPercent: 0 }], {
+      offline: true,
+      tax: { name: "VAT", inside: false },
+    });
+    expect((await saved(top.data.id))!.problem).toContain("counted on top of the prices");
+    const right = await sell([{ productId: p, unitSize: 1, qty: 1 }], { offline: true });
+    expect((await saved(right.data.id))!.problem).toBe("");
+  });
   it("with a discount over the limit, and with a used receipt number", async () => {
     const p = await product([{ qty: 300, expiry: GOOD }]);
     const l = [{ productId: p, unitSize: 100, qty: 1 }];

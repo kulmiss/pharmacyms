@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { listBranch } from "@/modules/stock/branch";
 import { dayOf } from "@/modules/stock/rules";
 import type { Paid } from "@/lib/sale";
+import { hasText } from "@/lib/same-text";
 import { approversOf } from "./approvals";
 import { noCancel } from "./rules";
 import { expectedCash } from "./shifts";
@@ -14,7 +15,7 @@ export function saleWhere(user: CurrentUser, q: URLSearchParams): Prisma.SaleWhe
   const branchId = listBranch(user, q.get("branchId"));
   const [from, to] = [dayParam(q.get("from"), false, user.timeZone), dayParam(q.get("to"), true, user.timeZone)];
   const search = q.get("q")?.trim();
-  const has = { contains: search, mode: "insensitive" as const };
+  const has = hasText(search);
   const only = q.get("only");
   return {
     ...(branchId ? { branchId } : {}),
@@ -128,7 +129,7 @@ export function shiftWhere(user: CurrentUser, q: URLSearchParams): Prisma.ShiftW
     ...(from || to ? { openedAt: { gte: from, lte: to } } : {}),
     ...(q.get("only") === "open" ? { closedAt: null } : {}),
     ...(q.get("only") === "difference" ? { difference: { not: 0 } } : {}),
-    ...(search ? { userName: { contains: search, mode: "insensitive" } } : {}),
+    ...(search ? { userName: hasText(search) } : {}),
   };
 }
 

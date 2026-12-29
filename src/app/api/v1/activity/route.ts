@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { route, query, fail, dayParam } from "@/lib/api";
 import { pageArgs } from "@/lib/paging";
 import { db } from "@/lib/db";
+import { hasText } from "@/lib/same-text";
 
 // Activity Log: read only. Owner and super admin see all; branch managers their branch.
 export const GET = route({ perm: "activity.view", feature: "activity" }, async ({ req, user }) => {
@@ -20,12 +21,7 @@ export const GET = route({ perm: "activity.view", feature: "activity" }, async (
       ...(to ? { lte: dayParam(to, true, user.timeZone) } : {}),
     };
   const s = q.get("q")?.trim();
-  if (s)
-    where.OR = [
-      { summary: { contains: s, mode: "insensitive" } },
-      { userName: { contains: s, mode: "insensitive" } },
-      { entityId: s },
-    ];
+  if (s) where.OR = [{ summary: hasText(s) }, { userName: hasText(s) }, { entityId: s }];
   // Pages: the Activity Log screen asks for one page at a time (Next and Previous).
   const pg = pageArgs<Prisma.ActivityLogOrderByWithRelationInput>(q, {
     at: (d) => ({ id: d }),

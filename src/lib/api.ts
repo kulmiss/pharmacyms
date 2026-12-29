@@ -95,9 +95,18 @@ export function route<T>(opts: Opts, h: (c: Ctx) => Promise<T>): Handler<T> {
         status = 400;
         return json({ error: "The text has a letter that can not be saved. Please type it again." }, 400);
       }
+      // A number that does not fit in the database (more than 10 digits before the dot).
+      if (/\b22003\b|Unable to fit integer/.test((e as Error)?.message ?? "")) {
+        status = 400;
+        return json({ error: "A number is too big. Please check the numbers." }, 400);
+      }
       // Prisma "busy" (P2024 no free database connection, P2028 the save waited too long, P2034 two saves
       // touched the same rows and one had to stop): nothing was saved. Ask to try again, not "error 500".
-      if (["P2024", "P2028", "P2034"].includes((e as { code?: string })?.code ?? "")) {
+      // 40P01: two saves waited for each other, and the database stopped one of them.
+      if (
+        ["P2024", "P2028", "P2034"].includes((e as { code?: string })?.code ?? "") ||
+        (e as { meta?: { code?: string } })?.meta?.code === "40P01"
+      ) {
         console.error(e);
         status = 503;
         return json({ error: "The system is very busy right now. Nothing was saved. Please try again." }, 503);
@@ -174,9 +183,10 @@ export async function body<T>(req: Request, schema: ZodType<T>): Promise<T> {
  * Takes the zero byte (\u0000) out of every text and name in a form. The database cannot store it:
  * before, one zero byte in any text box (a bad scanner or a copy and paste can type one) gave "Something went wrong".
  * The address values are cleaned the same way (see query()).
+ * Half an emoji (a text box that was full in the middle of one) becomes the sign for "unknown letter".
  */
 export function noZeroBytes(v: unknown): unknown {
-  if (typeof v === "string") return v.includes("\u0000") ? v.replace(/\u0000/g, "") : v;
+  if (typeof v === "string") return (v.includes("\u0000") ? v.replace(/\u0000/g, "") : v).toWellFormed();
   if (Array.isArray(v)) return v.map(noZeroBytes);
   if (v && typeof v === "object")
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [noZeroBytes(k) as string, noZeroBytes(x)]));
@@ -196,6 +206,7 @@ export function dayParam(value: string | null, endOfDay = false, timeZone = "UTC
   if (!value) return undefined;
   const ok =
     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    value >= "0001-01-02" && // the database has no year 0
     !isNaN(new Date(value).getTime()) &&
     new Date(value).toISOString().slice(0, 10) === value;
   if (!ok) fail(400, "Bad date. Please use a real day, like 2026-12-15.");

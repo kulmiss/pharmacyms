@@ -19,7 +19,7 @@ export async function sendNow(m: {
   if (!(await getTwilioConfig()).on) return { ok: false, error: "SMS is turned off in Settings." };
   if (!(await twilioReady())) return { ok: false, error: "SMS is not set up yet." };
   // The code itself is never kept: people who can read the database must not see it.
-  const body = m.kind === "RESET_CODE" ? "(password code)" : m.body.slice(0, 480);
+  const body = m.kind === "RESET_CODE" ? "(password code)" : m.body.slice(0, 480).toWellFormed();
   const row = await db.messageLog.create({
     data: {
       to: m.to,

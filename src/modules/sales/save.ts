@@ -30,6 +30,7 @@ const fingerprint = ({ offline: _, worker, ...rest }: SaleData) =>
     .update(JSON.stringify({ ...rest, worker: worker.id }))
     .digest("hex");
 
+const TAX_CHANGED = "The tax changed. Please check the sale again.";
 export type SavedSale = { sale: Sale; productIds: string[]; again: boolean };
 
 export async function saveSale(reg: Register, worker: CurrentUser, data: SaleData): Promise<SavedSale> {
@@ -77,10 +78,15 @@ export async function saveSale(reg: Register, worker: CurrentUser, data: SaleDat
         `${name}: sold for ${formatMoney(l.price, money)}, the price is ${formatMoney(unit.price, money)}.`,
       );
     if (!l.price) wrong(409, `"${name}" has no price yet.`);
-    if (live && l.taxPercent !== taxPercentFor(s.tax, p.taxPercent === null ? null : Number(p.taxPercent)))
-      fail(409, "The tax changed. Please check the sale again.");
+    const tax = taxPercentFor(s.tax, p.taxPercent === null ? null : Number(p.taxPercent));
+    if (l.taxPercent !== tax) wrong(409, TAX_CHANGED, `${name}: sold with ${l.taxPercent}% tax, the tax is ${tax}%.`);
   }
-  if (live && s.tax.on && data.tax.inside !== s.tax.inside) fail(409, "The tax changed. Please check the sale again.");
+  if (s.tax.on && data.tax.inside !== s.tax.inside)
+    wrong(
+      409,
+      TAX_CHANGED,
+      `The tax was counted ${data.tax.inside ? "inside" : "on top of"} the prices. That is not right now.`,
+    );
 
   const sum = saleMoney(data.lines, data.discount, data.tax.inside, decimals);
   if (sum.total !== data.total) wrong(409, "The total is not right. Please check the sale again.");

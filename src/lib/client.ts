@@ -38,6 +38,20 @@ const NO_ANSWER = "No connection. Check your internet, then try again.";
 
 export const apiAddress = (path: string) => (path.startsWith("/api") ? path : `/api/v1${path}`);
 
+/**
+ * Our system always answers with JSON. Something else is only a part of an answer (the internet stopped in the middle),
+ * or it comes from another place, like the login page of a Wi-Fi. Then we do not know if it was saved: the same as no
+ * answer. Before, it looked like "saved", and a computer at the counter forgot that it sells here.
+ */
+async function readAnswer(res: Response) {
+  try {
+    const data = await res.json();
+    if (data && typeof data === "object") return data;
+  } catch {}
+  if (res.ok || (res.status < 500 && res.status !== 401 && res.status !== 413)) throw new ClientError(0, NO_ANSWER);
+  return {};
+}
+
 /** How many times this page has changed something on the server. */
 let changes = 0;
 
@@ -86,7 +100,7 @@ export async function api<T = unknown>(
   if (res.status === 401 && inApp && !opts.stay && !path.startsWith("/auth/login") && !loggedOut?.()) {
     location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search);
   }
-  const data = await res.json().catch(() => ({}));
+  const data = await readAnswer(res);
   if (!res.ok) {
     const marked = data.field && opts.method !== "GET" && markField(String(data.field));
     throw new ClientError(
@@ -212,7 +226,7 @@ export async function sendFile<T>(path: string, file: File) {
   }).catch(() => {
     throw new ClientError(0, NO_ANSWER);
   });
-  const data = await res.json().catch(() => ({}));
+  const data = await readAnswer(res);
   if (!res.ok) throw new ClientError(res.status, data.error ?? "Something went wrong. Please try again.");
   return data as T;
 }

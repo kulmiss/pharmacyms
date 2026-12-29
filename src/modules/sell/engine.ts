@@ -178,11 +178,16 @@ async function load() {
       getKv<{ url: string; data: string }>("logo"),
     ]);
   noteWaiting(waiting.length);
-  const openSale = newestCart(cart, cartNote());
-  if (openSale && !cart) await setKv("cart", openSale); // finishing a sale looks for it there
+  // Read again in the middle of the work, on the page for "no internet": the person with the PIN goes on.
+  const mine = state.me && people?.[state.me.id];
+  const worker = mine && (state.me!.pin ? { ...mine, maxDiscount: 0 } : mine);
+  const newest = newestCart(cart, cartNote());
+  // Another window finished this sale, and then this one wrote it down again as open: it is not open any more.
+  const openSale = receipts.some((r) => r.id === newest?.id) ? emptyCart(newId()) : newest;
+  if (openSale && openSale !== cart) await setKv("cart", openSale); // finishing a sale looks for it there
   set({
     register: register ?? null,
-    start: start ?? null,
+    start: start ? { ...start, worker: worker || start.worker } : null,
     index: makeIndex(products),
     hasProducts: products.length > 0,
     waiting,
@@ -238,6 +243,7 @@ async function news(all: boolean) {
   const seen = changes;
   try {
     const { start: fresh } = await api<ApiData<typeof StartGet>>("/sell/start", { headers: headers(), stay: true });
+    if (fresh === undefined) throw new ClientError(0, "No answer."); // not from our server
     if (!fresh) {
       // The server does not know this computer (a new database). Never forget sales that still wait.
       if (state.waiting.length) return set({ online: true });
@@ -453,6 +459,9 @@ let changes = 0;
 const asOffline = (e: SellEventInput): SellEventInput =>
   e.type === "sale" ? { ...e, data: { ...e.data, offline: true } } : e;
 
+/** The sale on this screen was sold already, in another window. It must never open again. */
+export class SoldAlready extends Error {}
+
 export type Sent = { saved: true; answer: Answer } | { saved: false };
 /**
  * Writes one thing on this computer and tries to send it. "write" runs in the same step, so the sale, its number and
@@ -466,8 +475,12 @@ async function submit(
   const behind = state.waiting.length > 0; // older things first
   const seq = await save(["kv", "queue", "receipts"], async (s) => {
     // Another window of this computer was faster.
-    if (event.type === "sale" && ((await wait(s("kv").get("cart"))) as Cart | undefined)?.id !== event.data.id)
-      throw new Error("This sale was finished in another window already. Please open the page again.");
+    if (
+      event.type === "sale" &&
+      (((await wait(s("kv").get("cart"))) as Cart | undefined)?.id !== event.data.id ||
+        (await wait(s("receipts").count(event.data.id))))
+    )
+      throw new SoldAlready("This sale was finished in another window already. Nothing was sold two times.");
     write(s("kv"), { receipts: s("receipts") });
     return (await wait(s("queue").add({ event: behind ? asOffline(event) : event }))) as number;
   });
@@ -667,12 +680,16 @@ export async function finishSale(sale: NewSale, receipt: Omit<ReceiptData, "numb
   } catch (e) {
     if (e instanceof ClientError && e.status === 401) set({ loggedOut: true });
     // Refused: the sale opens again, and the number is free again.
+    const sold = e instanceof SoldAlready;
     await save(["kv", "receipts"], async (s) => {
-      s("receipts").delete(saved.id);
-      s("kv").put(cart, "cart");
+      if (!sold) {
+        s("receipts").delete(saved.id);
+        s("kv").put(cart, "cart");
+      }
       const r = (await wait(s("kv").get("register"))) as Register;
       if (r.lastNumber === n) s("kv").put({ ...r, lastNumber: n - 1 }, "register");
     });
+    if (sold) await loadAgain();
     void sync().catch(() => {}); // the prices and the stock of now
     throw e;
   }

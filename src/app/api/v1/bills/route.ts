@@ -3,6 +3,7 @@ import { route, query } from "@/lib/api";
 import { db } from "@/lib/db";
 import { dayKey } from "@/lib/dates";
 import { pageArgs } from "@/lib/paging";
+import { hasText } from "@/lib/same-text";
 import { listBranch } from "@/modules/stock/branch";
 import { dayOf, toDate } from "@/modules/stock/rules";
 
@@ -26,10 +27,7 @@ export const GET = route({ perm: "buying.pay", feature: "buying" }, async ({ req
     ...(show === "open" ? open : show === "late" ? late : {}),
     ...(search
       ? {
-          OR: [
-            { billNo: { contains: search, mode: "insensitive" } },
-            { supplier: { name: { contains: search, mode: "insensitive" } } },
-          ],
+          OR: [{ billNo: hasText(search) }, { supplier: { name: hasText(search) } }],
         }
       : {}),
   };

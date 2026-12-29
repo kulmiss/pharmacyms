@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import { formatMoney, roundTo } from "@/lib/money";
 import { many } from "@/lib/plural";
 import { getSettings, moneyOf } from "@/lib/settings";
+import { sameText } from "@/lib/same-text";
 import { fullName } from "@/modules/products/rules";
 import { workBranch } from "@/modules/stock/branch";
 import { lastCosts } from "@/modules/stock/deliveries";
@@ -35,7 +36,7 @@ const money = async (n: number) => formatMoney(n, moneyOf(await getSettings()));
 
 export async function saveSupplier(user: CurrentUser, data: z.output<typeof SupplierInput>, id?: string) {
   const same = await db.supplier.findFirst({
-    where: { name: { equals: data.name, mode: "insensitive" }, ...(id ? { id: { not: id } } : {}) },
+    where: { name: sameText(data.name), ...(id ? { id: { not: id } } : {}) },
   });
   if (same) fail(409, `There is a supplier with the name ${same.name} already.`, "name");
   const before = id ? await db.supplier.findUniqueOrThrow({ where: { id } }) : null;

@@ -11,6 +11,7 @@ import {
   permLabel,
   needsTwoStepRole,
 } from "@/lib/permissions";
+import { sameText } from "@/lib/same-text";
 
 const Schema = z.object({
   name: z.string().trim().min(2).max(60, "The name is too long (60 letters max).").optional(),
@@ -58,7 +59,7 @@ export const PATCH = route({ perm: "roles.manage" }, async ({ req, user, params 
   if (
     data.name &&
     (await db.role.findFirst({
-      where: { id: { not: before.id }, name: { equals: data.name, mode: "insensitive" } },
+      where: { id: { not: before.id }, name: sameText(data.name) },
       select: { id: true },
     }))
   )

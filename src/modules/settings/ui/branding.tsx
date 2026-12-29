@@ -48,6 +48,7 @@ export function Branding({ s, onSaved }: { s: Settings["settings"]; onSaved: () 
             />
             <Input
               data-field="brandColor"
+              aria-label="Main color, as letters and numbers"
               value={b.brandColor}
               onChange={(e) => setB({ ...b, brandColor: e.target.value })}
               className="w-32"

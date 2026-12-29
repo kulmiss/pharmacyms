@@ -6,6 +6,7 @@ import { can, canSeeBranch, type CurrentUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { many } from "@/lib/plural";
+import { sameText } from "@/lib/same-text";
 import { workBranch } from "./branch";
 import { lastCosts } from "./deliveries";
 import { findOrMakeBatch, lockStock, moveStock } from "./move";
@@ -103,7 +104,7 @@ export async function addFound(user: CurrentUser, id: string, data: z.output<typ
       where: {
         branchId: c.branchId,
         productId: data.productId,
-        batchNo: { equals: data.batchNo, mode: "insensitive" },
+        batchNo: sameText(data.batchNo),
         expiry: data.expiry ? new Date(`${data.expiry}T00:00:00Z`) : null,
       },
       orderBy: { qty: "desc" },

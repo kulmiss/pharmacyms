@@ -1,6 +1,7 @@
 import { route, body, fail } from "@/lib/api";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
+import { sameText } from "@/lib/same-text";
 import { BranchFields } from "@/modules/branches/rules";
 
 // Every logged-in worker can see the names of the branches (needed to pick one).
@@ -19,9 +20,7 @@ export const POST = route({ perm: "branches.manage", once: true }, async ({ req,
   // The lock makes two clicks at the same moment wait for each other, so the check below sees the first one.
   const b = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('branch-name'))`;
-    if (
-      await tx.branch.findFirst({ where: { name: { equals: data.name, mode: "insensitive" } }, select: { id: true } })
-    )
+    if (await tx.branch.findFirst({ where: { name: sameText(data.name) }, select: { id: true } }))
       fail(400, "A branch with this name already exists.", "name");
     return tx.branch.create({ data });
   });
