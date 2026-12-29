@@ -21,7 +21,19 @@ export const REMOVE_REASONS = ["Expired", "Broken", "Lost", "Used in the pharmac
 export const expiryDay = z
   .string()
   .regex(/^20\d\d-\d\d-\d\d$/, "Please type the expiry date like 03/2027.")
-  .refine((d) => new Date(d).toISOString().slice(0, 10) === d, "This expiry date does not exist.")
+  .refine(
+    (d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d,
+    "This expiry date does not exist.",
+  )
+  .nullable();
+/** The last day to pay a bill. */
+export const dueDay = z
+  .string()
+  .regex(/^20\d\d-\d\d-\d\d$/, "Please pick the last day to pay.")
+  .refine(
+    (d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d,
+    "This day does not exist.",
+  )
   .nullable();
 export const batchNumber = z.string().trim().max(60, "The batch number is too long (60 letters max).").default("");
 

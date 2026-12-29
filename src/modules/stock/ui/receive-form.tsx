@@ -8,7 +8,7 @@ import type { ApiData } from "@/lib/api-types";
 import { readExpiry } from "@/lib/batches";
 import { api, errorText, newKey } from "@/lib/client";
 import { BAD_NUMBER, roundTo, typedNumber } from "@/lib/money";
-import { unitCount } from "@/lib/units";
+import { unitCount, type Unit } from "@/lib/units";
 import { useFormKey } from "@/lib/use-form-key";
 import { fullName } from "@/modules/products/rules";
 import type { Product } from "@/modules/products/ui/product-form";
@@ -18,7 +18,7 @@ import type { GET as ProductStock } from "@/app/api/v1/stock/product/[id]/route"
 
 export type Line = {
   key: string;
-  product: Pick<Product, "id" | "name" | "strength" | "kind" | "units">;
+  product: Pick<Product, "id" | "name" | "strength" | "kind"> & { units: (Unit & { price?: number })[] };
   size: number;
   qty: string;
   cost: string;
@@ -236,7 +236,7 @@ export function ReceiveForm({
                       <TrendingUp className="h-3.5 w-3.5" /> The price went up. Last time: {cash(lastPrice)}
                     </span>
                   )}
-                  {seeCost && unit.price > 0 && cost > unit.price && (
+                  {seeCost && !!unit.price && cost > unit.price && (
                     <span className="font-medium text-red-600">
                       You sell it for {cash(unit.price)}. That is less than you pay.
                     </span>

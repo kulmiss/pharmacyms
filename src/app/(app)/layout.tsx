@@ -31,6 +31,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           demo: process.env.DEMO_MODE === "true",
           money: moneyOf(s),
           tax: s.tax,
+          payPlaces: {
+            mobile: s.payments.mobile.filter((p) => p.on),
+            bank: s.payments.bank.filter((p) => p.on),
+          },
           counter: {
             scanner: s.scanner,
             blockExpired: s.blockExpired,

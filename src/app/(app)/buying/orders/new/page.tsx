@@ -1,0 +1,71 @@
+"use client";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import useSWR from "swr";
+import { ChevronLeft } from "lucide-react";
+import { useApp } from "@/components/app-context";
+import { useWorkBranch } from "@/components/branch-pick";
+import { Empty, PageHeader, Skeleton } from "@/components/ui";
+import type { ApiData } from "@/lib/api-types";
+import { errorText, fetcher } from "@/lib/client";
+import { roundTo } from "@/lib/money";
+import { OrderForm, orderLine } from "@/modules/buying/ui/order-form";
+import type { GET as BuyGet } from "@/app/api/v1/stock/buy/route";
+
+/** ?supplier= the supplier is picked already. ?buy=id,id products from the page "What to buy". */
+export default function NewOrderPage() {
+  return (
+    <Suspense>
+      <NewOrder />
+    </Suspense>
+  );
+}
+
+function NewOrder() {
+  const q = useSearchParams();
+  const { can, money } = useApp();
+  const router = useRouter();
+  const { branchId, box } = useWorkBranch();
+  const [ids] = useState(() => new Set((q.get("buy") ?? "").split(",").filter(Boolean)));
+  const { data, error } = useSWR<ApiData<typeof BuyGet>>(
+    ids.size && branchId ? `/stock/buy?branchId=${branchId}` : null,
+    fetcher,
+    { revalidateOnFocus: false },
+  );
+  if (!can("buying.manage"))
+    return <Empty title="You are not allowed to open this page" text="Please ask your manager." />;
+  const lines = data?.products
+    .filter((p) => ids.has(p.id))
+    .map((p) =>
+      orderLine(p, {
+        qty: String(Math.ceil(p.buy / p.units[0].size)),
+        cost: p.lastCost === null ? "" : String(roundTo(p.lastCost * p.units[0].size, money.decimals)),
+      }),
+    );
+  return (
+    <div className="space-y-4">
+      <div>
+        <Link
+          href="/buying/orders"
+          className="mb-2 inline-flex items-center gap-1 text-sm text-slate-500 hover:underline"
+        >
+          <ChevronLeft className="h-4 w-4" /> Orders
+        </Link>
+        <PageHeader title="New order" sub="Write down what you order. You can print it for the supplier." />
+      </div>
+      {error ? (
+        <Empty title="The products did not load" text={errorText(error)} />
+      ) : ids.size && !lines ? (
+        <Skeleton rows={6} />
+      ) : (
+        <OrderForm
+          branchId={branchId}
+          branchBox={box}
+          start={{ supplierId: q.get("supplier") ?? "", lines }}
+          onSaved={(id) => router.push(`/buying/orders/${id}`)}
+        />
+      )}
+    </div>
+  );
+}

@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { hash } from "@node-rs/bcrypt";
 import { searchTextOf } from "../src/modules/products/rules";
 import { DEMO_PRODUCTS } from "./demo-products";
+import { paySupplier, saveOrder, saveSupplier } from "../src/modules/buying/service";
 import { saveDelivery } from "../src/modules/stock/deliveries";
 import { toCurrentUser } from "../src/lib/auth";
 import { dayKey, moveDay } from "../src/lib/dates";
@@ -94,6 +95,7 @@ async function main() {
   }
   await addProducts();
   await addStock();
+  await addBuying();
   console.log(`Demo data is ready. Every account has the password "${PASSWORD}".`);
 }
 
@@ -129,6 +131,73 @@ async function addProducts() {
       },
     });
   }
+}
+
+/** Suppliers, one order on the way, and bills: paid, open and too late. */
+async function addBuying() {
+  if (await db.supplier.count()) return;
+  const owner = await db.user.findUniqueOrThrow({
+    where: { phone: "+254700000001" },
+    include: { roles: true, branch: true },
+  });
+  const user = toCurrentUser(owner, SETTINGS.pharmacy.timeZone);
+  const main = await db.branch.findFirstOrThrow({ where: { name: "Main Street" } });
+  const today = dayKey(new Date(), user.timeZone);
+  const add = (name: string, phone: string, address: string, taxNumber: string) =>
+    saveSupplier(user, { name, phone, address, taxNumber, email: "", note: "" });
+  const [med, health] = [
+    await add("Demo Med Supply", "+254 700 100 200", "12 Harbour Road", "TAX-001122"),
+    await add("Good Health Trade", "+254 700 100 300", "7 Market Street", "TAX-003344"),
+  ];
+  const products = await db.product.findMany({
+    where: { kind: "MEDICINE", active: true, units: { some: { price: { gt: 0 } } } },
+    include: { units: { orderBy: { size: "desc" } } },
+    orderBy: { name: "asc" },
+    take: 12,
+  });
+  const cost = (i: number, up = 1) => Math.round(Number(products[i].units[0].price) * 0.6 * up);
+  const deliver = (supplierId: string, ids: number[], billNo: string, due: number, up = 1) =>
+    saveDelivery(user, {
+      branchId: main.id,
+      kind: "BUY",
+      supplierId,
+      orderId: null,
+      billNo,
+      dueDate: moveDay(today, due),
+      note: "",
+      lines: ids.map((i) => ({
+        productId: products[i].id,
+        unitSize: products[i].units[0].size,
+        qty: 4,
+        cost: cost(i, up),
+        batchNo: `D${billNo}${i}`,
+        expiry: moveDay(today, 420 + i * 20),
+        noExpiry: false,
+      })),
+    });
+  await deliver(med.id, [0, 1, 2], "MS-2041", -6);
+  const second = await deliver(med.id, [3, 4], "MS-2077", 24, 1.08);
+  await deliver(health.id, [5, 6, 7], "GH-118", 10);
+  await paySupplier(user, med.id, {
+    deliveryId: second.id,
+    amount: 500,
+    kind: "CASH",
+    placeId: "",
+    number: "",
+    note: "",
+    more: false,
+  });
+  await saveOrder(user, {
+    branchId: main.id,
+    supplierId: health.id,
+    note: "",
+    lines: [8, 9, 10].map((i) => ({
+      productId: products[i].id,
+      unitSize: products[i].units[0].size,
+      qty: 6,
+      cost: cost(i),
+    })),
+  });
 }
 
 /** The first stock of both branches: different expiry dates, some expired, some low. */

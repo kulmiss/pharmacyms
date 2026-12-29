@@ -1,10 +1,13 @@
 "use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import useSWR from "swr";
-import { ShoppingBasket } from "lucide-react";
+import { ClipboardPen, ShoppingBasket } from "lucide-react";
+import { useApp } from "@/components/app-context";
 import { useWorkBranch } from "@/components/branch-pick";
 import { DataTable } from "@/components/data-table";
-import { Empty, PageHeader } from "@/components/ui";
+import { Button, Empty, PageHeader } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { fetcher } from "@/lib/client";
 import { formatStock, unitCount } from "@/lib/units";
@@ -13,6 +16,9 @@ import type { GET as BuyGet } from "@/app/api/v1/stock/buy/route";
 
 export default function BuyPage() {
   const { branchId, box } = useWorkBranch();
+  const { can, on } = useApp();
+  const router = useRouter();
+  const [picked, setPicked] = useState(new Set<string>());
   const { data } = useSWR<ApiData<typeof BuyGet>>(branchId ? `/stock/buy?branchId=${branchId}` : null, fetcher);
   return (
     <div className="space-y-4">
@@ -23,6 +29,16 @@ export default function BuyPage() {
       {box && <div className="max-w-xs">{box}</div>}
       <DataTable
         id="buy"
+        selection={can("buying.manage") && on("buying") ? { ids: picked, onChange: setPicked } : undefined}
+        bulkBar={
+          <Button
+            size="sm"
+            icon={<ClipboardPen className="h-4 w-4" />}
+            onClick={() => router.push(`/buying/orders/new?buy=${[...picked].join(",")}`)}
+          >
+            Make an order
+          </Button>
+        }
         rows={data?.products}
         search={{ placeholder: "Search by name" }}
         empty={<Empty icon={<ShoppingBasket />} title="Nothing to buy now" text="There is enough of every product." />}

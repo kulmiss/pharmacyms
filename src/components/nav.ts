@@ -6,6 +6,9 @@ import {
   Building2,
   CalendarClock,
   ClipboardList,
+  ClipboardPen,
+  Factory,
+  ReceiptText,
   DatabaseBackup,
   History,
   Home,
@@ -65,8 +68,16 @@ export const NAV: NavGroup[] = [
         perm: "stock.transfer",
         feature: "transfers",
       },
-      { href: "/stock/buy", label: "What to buy", icon: ShoppingBasket, perm: ["buying.view", "stock.receive"] },
       { href: "/stock/moves", label: "Stock history", icon: History, perm: "stock.view" },
+    ],
+  },
+  {
+    label: "Buying",
+    items: [
+      { href: "/stock/buy", label: "What to buy", icon: ShoppingBasket, perm: ["buying.view", "stock.receive"] },
+      { href: "/buying/orders", label: "Orders", icon: ClipboardPen, perm: "buying.view", feature: "buying" },
+      { href: "/buying/suppliers", label: "Suppliers", icon: Factory, perm: "buying.view", feature: "buying" },
+      { href: "/buying/bills", label: "Bills to pay", icon: ReceiptText, perm: "buying.pay", feature: "buying" },
     ],
   },
   {

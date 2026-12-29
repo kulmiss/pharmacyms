@@ -487,7 +487,7 @@ model PurchaseOrder {
   supplierId String
   supplier   Supplier            @relation(fields: [supplierId], references: [id])
   branchId   String
-  status     String              @default("ORDERED") // ORDERED, PART (some is here), DONE, CANCELLED
+  status     String              @default("ORDERED") // ORDERED, PART (some is here), DONE, CLOSED (the rest does not come), CANCELLED
   note       String              @default("")
   createdAt  DateTime            @default(now())
   userId     String?
@@ -522,11 +522,11 @@ model Delivery {
   supplier   Supplier?         @relation(fields: [supplierId], references: [id])
   orderId    String?
   order      PurchaseOrder?    @relation(fields: [orderId], references: [id])
-  kind       String            @default("BUY") // BUY, START (the first stock, no debt)
+  kind       String            @default("BUY") // BUY, START (the first stock, no debt), OLD (only a bill from before this system, no products)
   billNo     String            @default("")
   dueDate    DateTime?         @db.Date // last day to pay
   total      Decimal           @db.Decimal(16, 3)
-  paid       Decimal           @default(0) @db.Decimal(16, 3) // all payments and returns for this bill
+  paid       Decimal           @default(0) @db.Decimal(16, 3) // payments and returns for this bill. Made by settle() in modules/buying/debts.ts
   priced     Boolean           @default(true) // false = the worker could not see buying prices: someone must check them
   note       String            @default("")
   at         DateTime          @default(now())
@@ -566,7 +566,9 @@ model SupplierPayment {
   delivery   Delivery? @relation(fields: [deliveryId], references: [id])
   branchId   String?
   amount     Decimal   @db.Decimal(16, 3)
-  how        String // CASH, MOBILE, BANK
+  kind       String // CASH, MOBILE, BANK
+  placeId    String    @default("") // which mobile money service or bank (Settings)
+  name       String // "Cash", or the name of the service on that day
   number     String    @default("") // payment number
   note       String    @default("")
   at         DateTime  @default(now())

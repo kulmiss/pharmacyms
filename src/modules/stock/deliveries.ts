@@ -12,8 +12,10 @@ import { many } from "@/lib/plural";
 import { getSettings } from "@/lib/settings";
 import { fullName } from "@/modules/products/rules";
 import { findOrMakeBatch, lockStock, moveStock, type Move, type Tx } from "./move";
-import { batchNumber, expiryDay, toDate, wholeNumber } from "./rules";
+import { batchNumber, dueDay, expiryDay, toDate, wholeNumber } from "./rules";
 import { workBranch } from "./branch";
+import { lockSupplier, newBillNo, settle, usableSupplier } from "@/modules/buying/debts";
+import { bookOrder, openOrder } from "@/modules/buying/order-book";
 
 export const DeliveryLineInput = z.object({
   productId: z.string(),
@@ -38,7 +40,7 @@ export const DeliveryInput = z.object({
   supplierId: z.string().nullish(),
   orderId: z.string().nullish(),
   billNo: z.string().trim().max(60, "The bill number is too long.").default(""),
-  dueDate: expiryDay.default(null),
+  dueDate: dueDay.default(null),
   note: z.string().trim().max(500, "The note is too long (500 letters max).").default(""),
   lines: z.array(DeliveryLineInput).min(1, "Please add at least one product.").max(5000, "5,000 lines at most."),
 });
@@ -66,8 +68,14 @@ export async function saveDelivery(user: CurrentUser, data: DeliveryData) {
   const products = new Map(
     (await db.product.findMany({ where: { id: { in: ids } }, include: { units: true } })).map((p) => [p.id, p]),
   );
+  if (data.kind === "START" && (data.supplierId || data.orderId)) fail(400, "The first stock has no supplier.");
   const saved = await db.$transaction(
     async (tx) => {
+      const order = data.orderId ? await openOrder(tx, data.orderId, branchId) : null;
+      const supplierId = order?.supplierId ?? (data.supplierId || null);
+      if (supplierId) await usableSupplier(tx, supplierId, !order);
+      if (supplierId) await lockSupplier(tx, supplierId);
+      if (supplierId) await newBillNo(tx, supplierId, data.billNo);
       const last = await lastCosts(tx, ids, branchId);
       let priced = true;
       const lines = data.lines.map((l, i) => {
@@ -84,7 +92,10 @@ export async function saveDelivery(user: CurrentUser, data: DeliveryData) {
           fail(400, `"${name}" is expired already. Please give it back to the supplier.`, field("expiry"));
         if (seesCost && l.cost === null)
           fail(400, `Please type the buying price of "${name}". Type 0 when it was free.`, field("cost"));
-        const cost = seesCost ? l.cost! : roundTo((last.get(p.id) ?? 0) * unit.size, 3);
+        // The worker may not see prices: take the price of the order, or else the last buying price.
+        const ordered = order?.lines.find((o) => o.productId === p.id);
+        const known = ordered ? Number(ordered.cost) / ordered.unitSize : (last.get(p.id) ?? 0);
+        const cost = seesCost ? l.cost! : roundTo(known * unit.size, 3);
         if (!seesCost) priced = false;
         if (roundTo(cost, 3) !== cost) fail(400, `The buying price of "${name}" has too many numbers.`, field("cost"));
         const base = l.baseCost ?? roundTo(cost / l.unitSize, 6);
@@ -100,8 +111,8 @@ export async function saveDelivery(user: CurrentUser, data: DeliveryData) {
         data: {
           branchId,
           kind: data.kind,
-          supplierId: data.supplierId || null,
-          orderId: data.orderId || null,
+          supplierId,
+          orderId: order?.id ?? null,
           billNo: data.billNo,
           dueDate: toDate(data.dueDate),
           note: data.note,
@@ -120,7 +131,7 @@ export async function saveDelivery(user: CurrentUser, data: DeliveryData) {
           batchNo: l.batchNo,
           expiry: l.expiry,
           cost: l.base,
-          supplierId: data.supplierId,
+          supplierId,
         });
         moves.push({ batchId: batch.id, productId: l.productId, qty: l.qty * l.unitSize, cost: l.base });
         rows.push({
@@ -148,6 +159,13 @@ export async function saveDelivery(user: CurrentUser, data: DeliveryData) {
         },
         moves,
       );
+      if (order)
+        await bookOrder(
+          tx,
+          order.id,
+          moves.map((m) => ({ productId: m.productId, qty: m.qty })),
+        );
+      if (supplierId) await settle(tx, supplierId);
       return delivery;
     },
     { timeout: 120_000, maxWait: 15_000 },

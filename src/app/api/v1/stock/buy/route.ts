@@ -1,4 +1,7 @@
 import { route, query } from "@/lib/api";
+import { can } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { lastCosts } from "@/modules/stock/deliveries";
 import { workBranch } from "@/modules/stock/branch";
 import { buyList } from "@/modules/stock/lists";
 
@@ -6,6 +9,13 @@ import { buyList } from "@/modules/stock/lists";
 export const GET = route({ perm: ["buying.view", "stock.receive"] }, async ({ req, user }) => {
   const branchId = await workBranch(user, query(req).get("branchId"));
   const list = await buyList(branchId, user.timeZone);
+  const last = can(user, "costs.view")
+    ? await lastCosts(
+        db,
+        list.map((p) => p.id),
+        branchId,
+      )
+    : null;
   return {
     products: list.map((p) => ({
       id: p.id,
@@ -18,6 +28,9 @@ export const GET = route({ perm: ["buying.view", "stock.receive"] }, async ({ re
       soldPerDay: p.need.soldPerDay,
       coming: p.need.coming,
       buy: p.need.buy,
+      kind: p.kind,
+      /** The last buying price of one smallest unit. */
+      lastCost: last?.get(p.id) ?? null,
     })),
   };
 });

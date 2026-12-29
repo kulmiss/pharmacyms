@@ -14,6 +14,7 @@ import type { Product } from "@/modules/products/ui/product-form";
 import type { GET as StockGet } from "@/app/api/v1/stock/product/[id]/route";
 import { ExpiryBadge, ExpiryInput } from "./expiry";
 import { MovesTable } from "./moves-table";
+import { BuyingPrices } from "./buying-prices";
 import { TakeOut } from "./take-out";
 
 type Data = ApiData<typeof StockGet>;
@@ -24,7 +25,7 @@ export function ProductStock({ product: p }: { product: Product }) {
   const { can, cash, user } = useApp();
   const { open } = useBranches();
   const { data, mutate } = useSWR<Data>(`/stock/product/${p.id}`, fetcher);
-  const [tab, setTab] = useState<"now" | "history">("now");
+  const [tab, setTab] = useState<string>("now");
   const [out, setOut] = useState<Batch | null>(null);
   const [fix, setFix] = useState<Batch | null>(null);
   const [place, setPlace] = useState<string | null>(null);
@@ -46,6 +47,7 @@ export function ProductStock({ product: p }: { product: Product }) {
           tabs={[
             { key: "now", label: "Now" },
             { key: "history", label: "History" },
+            ...(can("costs.view") ? [{ key: "buying", label: "Buying prices" }] : []),
           ]}
         />
         {tab === "now" && !data && <Skeleton rows={3} />}
@@ -111,6 +113,11 @@ export function ProductStock({ product: p }: { product: Product }) {
       {tab === "history" && (
         <div className="mt-2">
           <MovesTable productId={p.id} />
+        </div>
+      )}
+      {tab === "buying" && (
+        <div className="mt-2">
+          <BuyingPrices productId={p.id} />
         </div>
       )}
       {out && (

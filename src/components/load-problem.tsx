@@ -64,6 +64,8 @@ export function LoadProblemProvider({ early, children }: { early: boolean; child
   const config = useMemo(
     () => ({
       use: early ? [askEarly] : [],
+      // The normal 2 seconds is too long: a person who saves fast and goes to the next page saw the old numbers there.
+      dedupingInterval: 200,
       onError: (e: unknown, key: string) => {
         // "Not allowed" is not a load problem: the page has its own words. The bell and the sound check run in the
         // background on every page, so they must not change what a page shows.

@@ -16,6 +16,8 @@ export type AppData = {
   money: Money;
   tax: TaxSettings;
   /** What the counter must know (Settings > Selling). */
+  /** The mobile money services and banks of this pharmacy that are on. */
+  payPlaces: { mobile: { id: string; name: string }[]; bank: { id: string; name: string }[] };
   counter: { scanner: boolean; blockExpired: boolean; expiryDays: number[]; returnDays: number; offlineDays: number };
 };
 

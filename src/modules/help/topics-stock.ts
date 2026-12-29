@@ -132,6 +132,86 @@ export const STOCK_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "buying-orders",
+    part: "role",
+    perm: ["buying.manage"],
+    title: "Order from a supplier",
+    sub: "Make an order, print it, and receive all or a part.",
+    page: { href: "/buying/orders", label: "Open Orders" },
+    blocks: [
+      {
+        steps: [
+          'Open "What to buy" and put a tick on the products. Press "Make an order".',
+          "Or open Orders, press New order and scan the products.",
+          "Pick the supplier and check the numbers. Press Save order.",
+          'Press "PDF for the supplier" to print or send the order. The system does not send it by itself.',
+          'When the products come, open the order and press "Receive".',
+        ],
+      },
+      { p: "Did only a part come? Receive that part. The order stays open, and the rest is still on the way." },
+      { p: 'Does the rest not come any more? Press "The rest does not come".' },
+    ],
+  },
+  {
+    id: "buying-prices",
+    part: "role",
+    perm: ["buying.manage"],
+    title: "Check buying prices",
+    sub: "Stock workers do not see buying prices. A manager checks them.",
+    page: { href: "/stock/deliveries", label: "Open Deliveries" },
+    blocks: [
+      {
+        steps: [
+          "Open the delivery. A yellow line says that the prices must be checked.",
+          'Press "Correct" and type the prices from the paper bill.',
+          'Press "Save". The stock value and the bill are right now.',
+        ],
+      },
+      { p: "Sales from before the change keep the old buying price." },
+      { p: 'On the page of a product, "Buying prices" shows every price you paid, and if it went up.' },
+    ],
+  },
+  {
+    id: "buying-return",
+    part: "role",
+    perm: ["buying.manage"],
+    title: "Give products back to a supplier",
+    sub: "Broken, expired or wrong products.",
+    page: { href: "/buying/suppliers", label: "Open Suppliers" },
+    blocks: [
+      {
+        steps: [
+          'Open the delivery and press "Give back". Or open the supplier, Given back, and press "Give products back".',
+          "Type how many of each batch go back and pick the reason.",
+          "Check what the supplier gives you back in money.",
+          'Press "Give back".',
+        ],
+      },
+      { p: "The products leave your stock, and the money goes off the bills of this supplier." },
+    ],
+  },
+  {
+    id: "buying-pay",
+    part: "role",
+    perm: ["buying.pay"],
+    title: "Bills and payments to suppliers",
+    sub: "What you owe, and the last day to pay.",
+    page: { href: "/buying/bills", label: "Open Bills to pay" },
+    blocks: [
+      { p: "A bill comes by itself when products come from a supplier. The bill to pay first is on top." },
+      {
+        steps: [
+          'Press "Pay" next to a bill.',
+          "Type how much and how you paid. For mobile money and bank, type the payment number.",
+          'Press "Save payment".',
+        ],
+      },
+      { p: "You can pay a part. On the page of the supplier you can pay more bills at once." },
+      { p: 'Typed wrong? Open the supplier, Payments, and press "Take back". The line stays in the list.' },
+      { tip: 'Bills from before this system: open the supplier and press "Add an old bill".' },
+    ],
+  },
+  {
     id: "products-find",
     part: "role",
     perm: ["products.view"],

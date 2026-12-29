@@ -258,7 +258,7 @@ export function DataTable<T extends { id: string }>(props: {
         className,
       )}
     >
-      {top}
+      {top && <div className="[&>*]:!mb-0">{top}</div>}
       <div className="relative flex flex-wrap items-center gap-2 border-b border-slate-200 p-3 dark:border-slate-800">
         {search && (
           <SearchBox
