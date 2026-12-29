@@ -1,15 +1,16 @@
 "use client";
-import { useAddressSearch } from "@/lib/address";
+import { useAddress, useAddressSearch } from "@/lib/address";
 import Link from "next/link";
 import { useMemo } from "react";
 import { BookOpen, ChevronDown, AlertTriangle, Lightbulb, ArrowRight } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { needsTwoStepRole } from "@/lib/permissions";
 import { Empty, PageHeader, SearchBox } from "@/components/ui";
-import { topicsFor, topicText, type HelpBlock, type HelpTopic } from "@/modules/help/content";
+import { topicsFor, topicsOfPage, topicText, type HelpBlock, type HelpTopic } from "@/modules/help/content";
 
 export default function HelpPage() {
   const { user, can, on, branding } = useApp();
+  const [from] = useAddress("page", ""); // the "?" at the top of a page
   const { text: q, setText: setQ } = useAddressSearch();
   // Strong accounts (they log in with a second code) see the owner help too.
   const isOwner = needsTwoStepRole(user);
@@ -24,8 +25,9 @@ export default function HelpPage() {
         return words.every((w) => text.includes(w));
       })
     : topics;
-  const general = shown.filter((t) => t.part === "general");
-  const mine = shown.filter((t) => t.part === "role");
+  const here = words.length ? [] : topicsOfPage(from, topics);
+  const general = shown.filter((t) => t.part === "general" && !here.includes(t));
+  const mine = shown.filter((t) => t.part === "role" && !here.includes(t));
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -46,6 +48,7 @@ export default function HelpPage() {
           text="Try another word, or ask your branch manager."
         />
       )}
+      {here.length > 0 && <Part key={from} title="For the page you were on" topics={here} open />}
       {general.length > 0 && <Part title="For everyone" topics={general} open={words.length > 0} />}
       {mine.length > 0 && <Part title={`For your work: ${user.roleName}`} topics={mine} open={words.length > 0} />}
     </div>

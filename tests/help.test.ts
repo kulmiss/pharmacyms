@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HELP_TOPICS, topicsFor, topicText } from "@/modules/help/content";
+import { HELP_TOPICS, topicsFor, topicsOfPage, topicText } from "@/modules/help/content";
+import { NAV } from "@/components/nav";
 import { READY_ROLES } from "@/lib/permissions";
 
 const ALL_ON = () => true;
@@ -41,5 +42,30 @@ describe("Help guide", () => {
   it("topic ids are unique and search text has the words", () => {
     expect(new Set(HELP_TOPICS.map((t) => t.id)).size).toBe(HELP_TOPICS.length);
     expect(topicText(HELP_TOPICS.find((t) => t.id === "login")!)).toContain("forgot password");
+  });
+
+  it("every page in the menu has help, for every role that can open the page", () => {
+    const missing: string[] = [];
+    for (const r of READY_ROLES) {
+      const v = viewer(r.key);
+      for (const page of NAV.flatMap((g) => g.items)) {
+        if (["/", "/help"].includes(page.href) || (page.perm && ![page.perm].flat().some(v.can))) continue;
+        const found = topicsOfPage(page.href, topicsFor(v)).filter((t) =>
+          [t.page?.href.split("?")[0], ...(t.also ?? [])].includes(page.href),
+        );
+        if (!found.length) missing.push(`${r.name}: ${page.href}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("finds the help of a page, also of a page inside another one", () => {
+    const at = (path: string) => topicsOfPage(path, HELP_TOPICS).map((t) => t.id);
+    expect(at("/returns")).toEqual(["take-back", "returns-list"]);
+    expect(at("/products/abc")).toEqual(at("/products"));
+    expect(at("/settings")).toContain("settings");
+    expect(at("/")).toEqual([]);
+    expect(at("nothing")).toEqual([]);
+    expect(at("https://example.com/x")).toEqual([]);
   });
 });

@@ -23,5 +23,7 @@ export type HelpTopic = HelpWho & {
   part: "general" | "role";
   /** A page to open, shown as a button. */
   page?: { href: string; label: string };
+  /** More pages that this topic is about. The "?" at the top of a page shows its topics first. */
+  also?: string[];
   blocks: HelpBlock[];
 };

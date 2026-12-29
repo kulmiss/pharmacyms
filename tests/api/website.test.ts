@@ -119,6 +119,35 @@ describe("Website: only the super admin can change it", () => {
     expect(await home()).toContain("&lt;script&gt;alert(1)&lt;/script&gt;</h1>");
   });
 
+  it("About us: own texts, and a picture that was uploaded here", async () => {
+    const about = async () => (await fetch(`${BASE}/about`)).text();
+    const aboutImage = "/api/v1/files/branding/2026-12/shop.jpg";
+    const draft = site({ aboutImage, texts: { "about.text": "Since 1998.\nTwo shops." } });
+    expect((await call(sa, "PUT", "/website", draft)).data.draft.aboutImage).toBe(aboutImage);
+    expect(await about()).not.toContain("Since 1998.");
+    const preview = await fetch(`${BASE}/website-preview?page=about`, { headers: { cookie: `pms_session=${sa}` } });
+    expect(await preview.text()).toContain("Since 1998.");
+    await call(sa, "POST", "/website/publish");
+    const page = await about();
+    expect(page).toContain("Since 1998.");
+    expect(page).toContain(aboutImage);
+    expect((await call(sa, "PUT", "/website", site({ aboutImage: "https://example.com/a.jpg" }))).status).toBe(400);
+  });
+
+  it("Google may read the website, and nothing else. Website off: nothing at all", async () => {
+    const robots = async () => (await fetch(`${BASE}/robots.txt`)).text();
+    expect(await robots()).toMatch(/Allow: \/about\n[^]*Disallow: \/\n/);
+    const flip = (on: boolean, key = "public_site") =>
+      call(sa, "POST", "/features", { key, enabled: on, confirm: true });
+    expect((await flip(false)).status).toBe(200);
+    try {
+      await expect.poll(robots, { timeout: 15_000 }).not.toContain("Allow: /about");
+    } finally {
+      expect((await flip(true)).status).toBe(200);
+      expect((await flip(true, "public_branches")).status).toBe(200); // it went off together with the website
+    }
+  });
+
   it("refuses wrong things with an easy message", async () => {
     const q = { q: "Q", a: "A" };
     for (const [bad, message] of [

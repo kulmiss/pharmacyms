@@ -137,6 +137,26 @@ export const GENERAL_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "alerts",
+    part: "general",
+    title: "Alerts: the bell at the top",
+    sub: "The system tells you when something needs you.",
+    page: { href: "/alerts", label: "Open Alerts" },
+    blocks: [
+      { p: "The number on the bell shows how many alerts are new. Press the bell to see them." },
+      {
+        words: [
+          ["Red", "Look at it now. For example: expired medicine in stock, or cash that is not right."],
+          ["Yellow", "Look at it soon. For example: low stock, or medicine that expires in some weeks."],
+          ["Blue", "News. You only have to know it."],
+        ],
+      },
+      { p: 'Press "Open" to go to the page where you can repair it.' },
+      { p: "You see only alerts of your own work and your own branch." },
+      { tip: "An alert stays in the list after you read it. So you can find it again later." },
+    ],
+  },
+  {
     id: "problems",
     part: "general",
     title: "When something goes wrong",

@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronsLeft,
   ChevronsRight,
+  CircleHelp,
   LogOut,
   Mail,
   Menu,
@@ -352,6 +353,7 @@ function Logo() {
 // The top bar is dark in light mode AND in dark mode.
 function Topbar({ onMenu, onToggle, onSearch }: { onMenu: () => void; onToggle: () => void; onSearch: () => void }) {
   const { user, branding } = useApp();
+  const path = usePathname();
   const icon = "relative rounded-lg p-1.5 min-[400px]:p-2 text-slate-300 transition hover:bg-white/10 hover:text-white";
   return (
     <header className="flex h-14 items-center gap-1.5 max-[13rem]:gap-0 max-[13rem]:px-1.5 border-b border-white/10 bg-[var(--topbar,#111827)] px-3 text-slate-200 sm:px-4">
@@ -375,6 +377,15 @@ function Topbar({ onMenu, onToggle, onSearch }: { onMenu: () => void; onToggle: 
         <button onClick={onSearch} className={icon} title="Search (Ctrl K)" aria-label="Search">
           <Search className="h-5 w-5" />
         </button>
+        <Link
+          href={path === "/" || path === "/help" ? "/help" : `/help?page=${encodeURIComponent(path)}`}
+          prefetch={false}
+          className={icon}
+          title="Help for this page"
+          aria-label="Help for this page"
+        >
+          <CircleHelp className="h-5 w-5" />
+        </Link>
         <ThemeSwitch className={icon} />
         <BellButton className={icon} />
         {user.branchName && (

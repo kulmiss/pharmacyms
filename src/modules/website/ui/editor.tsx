@@ -178,6 +178,14 @@ export function WebsiteEditor({ start }: { start: Website }) {
                     hint="With no picture, customers see a drawing."
                   />
                 )}
+                {key === "about" && (
+                  <ImagePick
+                    label="Picture (you can leave it empty)"
+                    value={site.aboutImage}
+                    onChange={(aboutImage) => change({ aboutImage })}
+                    hint="Your shop or your team. It shows next to the text."
+                  />
+                )}
                 {isFixed(key) ? (
                   <PartTexts part={key} site={site} change={change} />
                 ) : (

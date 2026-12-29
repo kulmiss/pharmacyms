@@ -1,6 +1,7 @@
 # How the code is built
 
-A short guide for a new developer.
+A short guide for a new developer. How stock, selling and money work is in
+[HOW-THE-PHARMACY-WORKS.md](HOW-THE-PHARMACY-WORKS.md).
 
 ## Tools
 

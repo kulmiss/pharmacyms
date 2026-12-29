@@ -168,6 +168,7 @@ export const SELL_TOPICS: HelpTopic[] = [
     title: "Take medicine back from a customer",
     sub: "Find the receipt, write why, give the money back.",
     page: { href: "/sales", label: "Open Sales" },
+    also: ["/returns"],
     blocks: [
       {
         steps: [
@@ -180,6 +181,25 @@ export const SELL_TOPICS: HelpTopic[] = [
         ],
       },
       { p: "The owner sets in Settings how many days a customer can bring medicine back." },
+    ],
+  },
+  {
+    id: "returns-list",
+    part: "role",
+    perm: ["returns.do", "sales.view"],
+    feature: "returns",
+    title: "See what customers brought back",
+    sub: "All returns, the money given back, and what waits.",
+    page: { href: "/returns", label: "Open Returns" },
+    blocks: [
+      {
+        words: [
+          ["Waits", "A pharmacist must still decide: sell it again, or throw it away."],
+          ["On sale again", "It is good. The number is in the stock again."],
+          ["Thrown away", "It is not in the stock. The buying price of it is a loss."],
+        ],
+      },
+      { p: "Open a return to see the sale, the reason, the worker, and who said yes." },
     ],
   },
   {

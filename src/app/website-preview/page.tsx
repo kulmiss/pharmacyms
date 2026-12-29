@@ -3,21 +3,22 @@ import { getCurrentUser } from "@/lib/auth";
 import { getDraft } from "@/modules/website/service";
 import { previewData } from "../(public)/data";
 import { SiteFrame } from "../(public)/site-frame";
+import { About } from "../(public)/(pages)/about/about";
 import { Home } from "../(public)/welcome/home";
 import { PreviewLink } from "./preview-link";
 
-// The Home page with the changes that are not published yet. The "Website" screen shows it in a small window.
+// The Home page (or ?page=about) with the changes that are not published yet. The "Website" screen shows it in a small window.
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Preview", robots: { index: false } };
 
-export default async function WebsitePreview() {
+export default async function WebsitePreview({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const user = await getCurrentUser();
   if (!user?.isSuperAdmin) redirect("/");
   const data = await previewData(await getDraft());
   return (
     <SiteFrame data={data}>
       <PreviewLink />
-      <Home data={data} />
+      {(await searchParams).page === "about" ? <About data={data} /> : <Home data={data} />}
     </SiteFrame>
   );
 }

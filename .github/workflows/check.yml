@@ -99,6 +99,13 @@ jobs:
         run: npm run test:e2e -- --shard=${{ matrix.part }}/3
         env:
           PW_ALL_BROWSERS: "1"
+      - name: Show what the browser saw in each failed test
+        if: failure()
+        run: |
+          for f in test-results/*/error-context.md; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; head -c 12000 "$f"; echo; echo "::endgroup::"
+          done
       - name: Save the app log and browser report
         if: failure()
         uses: actions/upload-artifact@v4

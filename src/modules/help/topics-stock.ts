@@ -9,6 +9,7 @@ export const STOCK_TOPICS: HelpTopic[] = [
     title: "See the stock",
     sub: "What is in the shop, what is low and what is gone.",
     page: { href: "/stock", label: "Open Stock" },
+    also: ["/stock/moves", "/stock/first"],
     blocks: [
       { p: "The stock is shown in full units. Example: 345 pills = 3 boxes, 4 strips and 5 pills." },
       {
@@ -41,6 +42,7 @@ export const STOCK_TOPICS: HelpTopic[] = [
     title: "Receive products",
     sub: "Put a delivery in the stock.",
     page: { href: "/stock/receive", label: "Open Receive products" },
+    also: ["/stock/deliveries"],
     blocks: [
       {
         steps: [
@@ -132,6 +134,25 @@ export const STOCK_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "buying-look",
+    part: "role",
+    perm: ["buying.view"],
+    title: "Look at orders and suppliers",
+    sub: "What is on the way, and the phone of a supplier.",
+    page: { href: "/buying/orders", label: "Open Orders" },
+    also: ["/buying/suppliers", "/stock/deliveries"],
+    blocks: [
+      {
+        list: [
+          "Orders: an open order is still on the way. Open it to see what must come.",
+          'Did it come? A worker who may receive products opens the order and presses "Receive". The list is filled in.',
+          "Deliveries: what came already, on which day, and from whom.",
+          "Suppliers: here you find the phone, the address, and the orders of each supplier.",
+        ],
+      },
+    ],
+  },
+  {
     id: "buying-orders",
     part: "role",
     perm: ["buying.manage"],
@@ -178,6 +199,7 @@ export const STOCK_TOPICS: HelpTopic[] = [
     title: "Give products back to a supplier",
     sub: "Broken, expired or wrong products.",
     page: { href: "/buying/suppliers", label: "Open Suppliers" },
+    also: ["/buying/returns"],
     blocks: [
       {
         steps: [
@@ -254,6 +276,25 @@ export const STOCK_TOPICS: HelpTopic[] = [
       },
       { tip: "Only people with the right to change prices can type a price. The owner can change this in Roles." },
       { p: "You do not sell a product any more? Turn it off. It is never deleted, because old sales need it." },
+    ],
+  },
+  {
+    id: "price-changes",
+    part: "role",
+    perm: ["products.view"],
+    title: "See who changed a price",
+    sub: "The old price, the new price, the day and the name.",
+    page: { href: "/products/prices", label: "Open Price changes" },
+    blocks: [
+      { p: "The system writes down every new price. Nobody can change or delete this list." },
+      {
+        steps: [
+          'Open "Price changes" in the menu.',
+          "Pick the days, if you look for one time only.",
+          "One product only: open the product, and look at its history of prices.",
+        ],
+      },
+      { tip: "Is a price wrong? Open the product and type the right price. Old sales keep their old price." },
     ],
   },
   {

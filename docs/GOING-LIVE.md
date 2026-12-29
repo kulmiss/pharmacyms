@@ -17,7 +17,7 @@ Pick a server location **close to the pharmacy** so the system is fast. Test the
 ## Option A (simplest, we suggest this): one cloud server with Docker
 
 It works the same way as on the laptops, so it is easy.
-Background work (message retries, late alerts, Watchdog) runs by itself. Photos stay on the server.
+Background work (emails, stock alerts, Watchdog) runs by itself. Photos stay on the server.
 
 1. Make a cloud server with **Ubuntu**, 2 CPU and 4 GB memory is enough to start (50 to 200 workers).
 2. In your domain settings, add an **A record**: `pharmacy` -> the server IP address. Do the same for `demo` if you want the demo website online.
@@ -55,7 +55,7 @@ Background work (message retries, late alerts, Watchdog) runs by itself. Photos 
 
 ### Password for the backup files
 
-The backup files hold customer names and phone numbers. Lock them with a password, so nobody else can read them.
+The backup files hold your sales, prices, and the names and phone numbers of your workers. Lock them with a password, so nobody else can read them.
 
 1. In `.env` set `BACKUP_PASSWORD="..."`. Use 20 or more letters and numbers.
 2. **Write the password on paper and keep it in a safe place** (not only on this computer).
@@ -151,13 +151,16 @@ The owner, the super admin and every worker whose role **sees all branches** log
 - [ ] Log in as super admin. Set up the authenticator app and save the backup codes. Change the password.
 - [ ] Settings: company name, logo, color, rules, message texts.
 - [ ] The setup page, and all branches (with their place on the map).
-- [ ] Categories and prices for every route.
-- [ ] Payment types (cash, bank, mobile money).
+- [ ] Settings, with a local expert: tax, the words on the receipt, medicine that needs a doctor's paper, expired medicine.
+- [ ] Products, units and prices (with Excel, if there are many), and the first stock with batches and expiry dates.
+- [ ] The names of your mobile money services and banks.
+- [ ] Each computer at the counter: open Sell one time, and pick the branch. It gets its own letter.
 - [ ] Roles and workers. Give each worker their own account.
 - [ ] Feature Switches: turn OFF what you do not use yet.
 - [ ] Twilio: send a test message from the Messages page.
 - [ ] Print a test receipt on the real printer.
 - [ ] Do one full test sale. Then cancel it.
+- [ ] Turn off the internet at the counter and sell one thing. Turn it on again: the sale must come in by itself.
 - [ ] Phone alerts: set up Telegram and the outside checker, then press **Send a test alert** on the Watchdog page. See [ALERTS.md](ALERTS.md).
 - [ ] Emails: fill in Settings > Email, press **Send a test**, then type the addresses of the people. See [EMAIL.md](EMAIL.md).
 - [ ] Check that the daily backup files (database and photos) appear in `backups`, and that `last-backup.json` says `"ok":true`.

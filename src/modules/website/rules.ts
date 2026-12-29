@@ -54,6 +54,7 @@ export const websiteSchema = z
     mainColor: color,
     accentColor: color,
     topImage: picture,
+    aboutImage: picture.default(""),
     texts,
     questions: z
       .array(z.strictObject({ q: text("Question", L.question), a: text("Answer", L.answer) }))

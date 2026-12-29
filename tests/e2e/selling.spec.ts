@@ -64,7 +64,12 @@ async function add(page: Page, name: string) {
   await find(page).press("Enter");
   await expect(page.getByTestId("cart-line").filter({ hasText: name })).toBeVisible();
 }
-const paid = (page: Page) => expect(page.getByText(/^Sale [A-Z]+-\d{6} is saved$/)).toBeVisible();
+/** The sale is saved. Gives its number. */
+async function paid(page: Page) {
+  const line = page.getByText(/^Sale [A-Z]+-\d{6} is saved$/);
+  await expect(line).toBeVisible();
+  return (await line.innerText()).split(" ")[1];
+}
 
 test("a whole sale with the keyboard, the receipt, and closing the shift", async ({ browser }) => {
   test.slow();
@@ -147,12 +152,12 @@ test("by touch: units, split payment, hold, and the open sale stays after a relo
   await expect(box).toContainText("10 KES");
   await noSideScroll(page);
   await box.getByTestId("finish").click();
-  await paid(page);
+  const number = await paid(page);
   expect(await stockOf(p.id)).toBe(145);
 
   // The sale is in the list, with both payments.
   await page.goto("/sales");
-  await see(page, /^[A-Z]+-\d{6}$/).click();
+  await see(page, number).click(); // other workers sell too, so the newest one can be theirs
   await expect(see(page, "Demo Mobile Money")).toBeVisible();
   await expect(see(page, /gave 60 KES and got 10 KES back/)).toBeVisible();
   await noSideScroll(page);

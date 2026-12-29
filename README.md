@@ -30,6 +30,7 @@ See **[docs/SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md)**. In short: install Docker
 | [ALERTS.md](docs/ALERTS.md) | Phone alerts (Telegram) when something stops working |
 | [EMAIL.md](docs/EMAIL.md) | Reports and alerts by email |
 | [HOW-THE-CODE-IS-BUILT.md](docs/HOW-THE-CODE-IS-BUILT.md) | For developers: folders, rules, commands |
+| [HOW-THE-PHARMACY-WORKS.md](docs/HOW-THE-PHARMACY-WORKS.md) | For developers: stock, selling, money, reports |
 
 ## For developers
 

@@ -86,7 +86,9 @@ export function Preview({
       <div ref={box} className="relative min-h-0 flex-1 overflow-hidden bg-slate-200 dark:bg-slate-800">
         <iframe
           ref={frame}
-          src="/website-preview"
+          // A new frame, not a new address in the same one: that would be one more step for the Back button.
+          key={part === "about" ? "about" : "home"}
+          src={part === "about" ? "/website-preview?page=about" : "/website-preview"}
           title="Preview of the website"
           onLoad={() => part && tell({ part })}
           tabIndex={-1}

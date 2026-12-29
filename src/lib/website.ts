@@ -133,6 +133,8 @@ export type WebsiteSettings = {
   accentColor: string;
   /** The photo at the top. Empty = the drawing. */
   topImage: string;
+  /** The photo on the page About us. Empty = no photo. */
+  aboutImage: string;
   /** Only the texts that are changed. A text that is not here has its first words. */
   texts: Partial<Record<TextKey, string>>;
   /** null = the first questions. */
@@ -150,6 +152,7 @@ export const DEFAULT_WEBSITE: WebsiteSettings = {
   mainColor: "#0f766e",
   accentColor: "#f59e0b",
   topImage: "",
+  aboutImage: "",
   texts: {},
   questions: null,
   reviews: [],

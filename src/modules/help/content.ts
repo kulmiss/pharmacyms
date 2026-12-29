@@ -52,6 +52,15 @@ function filterTopics(v: HelpViewer, topics: HelpTopic[]): HelpTopic[] {
   });
 }
 
+/** The topics about one page, like "/stock/expiry". A page inside another one ("/products/abc") has the help of the outer one. */
+export function topicsOfPage(path: string, topics: HelpTopic[]): HelpTopic[] {
+  for (let at = path; at.length > 1; at = at.slice(0, at.lastIndexOf("/"))) {
+    const found = topics.filter((t) => t.page?.href.split("?")[0] === at || t.also?.includes(at));
+    if (found.length) return found;
+  }
+  return [];
+}
+
 /** All the words of a topic, for the search box. */
 export function topicText(t: HelpTopic): string {
   const parts: string[] = [t.title, t.sub];

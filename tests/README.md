@@ -14,6 +14,6 @@ It uses a separate test database and a fake Twilio, so no real messages are sent
 ## File names
 
 - A normal name (like `website.test.ts`) tests one feature.
-- A name that starts with `fixes-` keeps the tests from a bug hunt. Each test failed before its bug was fixed,
-  so it stops that bug from coming back. The code in the test name (like `R23-1`) is the bug-hunt round and bug number.
+- A test for a repaired bug stands with the tests of its feature, or in a file that starts with `fixes-`.
+  It failed before the bug was fixed, so the bug can not come back.
 - `helpers.ts`, `db.ts` and `fake-twilio.ts` are shared helpers, not tests.

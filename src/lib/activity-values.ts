@@ -47,6 +47,7 @@ const NAMES: Record<string, string> = {
   timeZone: "Time zone",
   texts: "Texts",
   topImage: "Big picture at the top",
+  aboutImage: "Picture on About us",
 };
 
 const WORDS: Record<string, string> = {

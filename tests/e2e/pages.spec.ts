@@ -41,3 +41,13 @@ test("a cashier who types the address of a page of the owner sees no settings", 
     ).toBeVisible();
   }
 });
+
+test("the ? at the top opens the help of this page first @phone", async ({ browser, contextOptions }) => {
+  const page = await loginAs(browser, PHONES.manager, contextOptions);
+  await page.goto("/stock/expiry");
+  await page.getByRole("link", { name: "Help for this page" }).click();
+  const here = page.getByRole("region", { name: "For the page you were on" });
+  await expect(here.getByText("Expiry dates", { exact: true })).toBeVisible();
+  await expect(here.getByRole("link", { name: /Open Expiry/ }).first()).toBeVisible(); // it is open, no press needed
+  await noSideScroll(page);
+});
