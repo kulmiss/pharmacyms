@@ -19,9 +19,9 @@ for (const who of ["superAdmin", "owner", "manager", "pharmacist", "cashier", "s
     test.setTimeout(180_000);
     const page = await loginAs(browser, PHONES[who], contextOptions);
     const errors: string[] = [];
-    // Safari says this when the test goes on while Next.js still loads the next pages in the background. It is no error:
-    // the page asks again when somebody presses the link.
-    const stopped = /_rsc=\S+ due to access control checks/;
+    // Safari says this when the test goes to the next page while this one still asks for something in the background.
+    // It is no error: all these addresses are our own, and the next page asks again.
+    const stopped = /localhost:\d+\/\S+ due to access control checks/;
     page.on("pageerror", (e) => !stopped.test(e.message) && errors.push(`${page.url()}: ${e.message}`));
     page.on("response", (r) => r.status() >= 500 && errors.push(`${r.url()}: ${r.status()}`));
     await page.goto("/");

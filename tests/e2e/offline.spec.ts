@@ -395,7 +395,8 @@ test("half an answer, or the login page of a Wi-Fi: the computer keeps selling, 
 }) => {
   test.slow();
   const p = await newProduct();
-  const page = await loginAs(browser, PHONES.cashier);
+  // Safari lets a test change an answer only when the page has no service worker.
+  const page = await loginAs(browser, PHONES.cashier, { serviceWorkers: "block" });
   await counter(page);
   for (const [text, type] of [
     ['{"start":{"now":"2026-12', "application/json"],
