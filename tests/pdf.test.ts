@@ -79,6 +79,29 @@ describe("UI hunt 6: files look like the screen", () => {
     for (const font of [/NotoSansArabic/, /NotoSansEthiopic/, /Helvetica/]) expect(font.test(s)).toBe(true);
   });
 
+  it.each([
+    ["Turkish", "Işık Şükrü Ağa", /NotoSans-Regular/],
+    ["the Greek μ of μg", "Folic 400 μg", /NotoSans-Regular/],
+    ["Russian", "Аптека", /NotoSans-Regular/],
+    ["the money sign of Nigeria", "₦500", /NotoSans-Regular/],
+    ["Hindi", "अरुण क्षत्रिय", /NotoSansDevanagari/],
+    ["Bengali", "মোহাম্মদ", /NotoSansBengali/],
+    ["Thai", "ยาแก้ปวด", /NotoSansThai/],
+    ["Hebrew", "תרופה", /NotoSansHebrew/],
+  ])("%s letters are in the PDF, not question marks", async (_, name, font) => {
+    const s = (await pdfOf(report([{ name, total: 1 }]))).toString("latin1");
+    expect(font.test(s)).toBe(true);
+    // "?" is 3f in the drawing commands of the normal font.
+    expect(streams(Buffer.from(s, "latin1"))).not.toMatch(/<(3f)+>/);
+  });
+
+  it("every font file that the PDF can ask for is there", async () => {
+    // One letter of each kind. A missing file would stop the whole report.
+    const name = "ሀبאԱაअঅਅઅஅఅಅഅඅกກကក ş";
+    const s = (await pdfOf(report([{ name, total: 1 }]))).toString("latin1");
+    expect(new Set(s.match(/NotoSans[A-Za-z]*-Regular/g)).size).toBe(19);
+  });
+
   it("nothing is never -0", () => {
     expect(Object.is(round2(-0), 0)).toBe(true);
   });

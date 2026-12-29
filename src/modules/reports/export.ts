@@ -1,6 +1,5 @@
 import type ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
-import { existsSync } from "fs";
 import path from "path";
 import { excelFile, type Book } from "@/lib/excel-file";
 import { breathe, inTurn } from "@/lib/lines";
@@ -11,36 +10,63 @@ import type { Report, ReportValue } from "./types";
 type PdfInside = { _fontSize: number; _font: { ascender: number } };
 const inside = (d: PDFKit.PDFDocument) => d as unknown as PdfInside;
 
-// Amharic letters (Ethiopic) are not in the normal PDF font (Helvetica), so they came out
-// as nonsense. We add a free font (Noto Sans Ethiopic, OFL license) only when a PDF needs it.
-const ETHIOPIC = /[\u1200-\u139F\u2D80-\u2DDF\uAB00-\uAB2F]/;
-const AM_FONT = (bold: boolean) =>
-  path.join(process.cwd(), "assets/fonts", bold ? "NotoSansEthiopic-Bold.ttf" : "NotoSansEthiopic-Regular.ttf");
-// Helvetica can only show these letters. Any other letter is shown as "?" (not nonsense).
-const HELV_OK = /^[\x20-\x7E\xA0-\xFF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC]*$/;
+// The normal PDF font (Helvetica) knows only the letters of Western Europe. For names with other letters we add a free
+// font (Noto Sans, OFL license), and only when a PDF needs it. A name can have letters of two fonts.
+const NORMAL_OK = /^[\x20-\x7E\xA0-\xFF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC]*$/;
+/** Turkish, Polish, Vietnamese, Greek (also the "μ" of μg), Russian, and the signs of money. */
+const WIDE =
+  /[\u0100-\u02FF\u0300-\u0377\u0384-\u038A\u038C\u038E-\u03A1\u03A3-\u03E1\u0400-\u052F\u1E00-\u1EFF\u2010-\u2044\u2070\u2074-\u208E\u20A0-\u20BF\u2100-\u214F]/;
+/** Letters that need their own font. They join, or stand on top of each other, so a word is never cut. */
+const SCRIPTS: [name: string, letters: RegExp, bold?: boolean][] = [
+  ["Ethiopic", /[\u1200-\u139F\u2D80-\u2DDF\uAB00-\uAB2F]/, true],
+  ["Arabic", /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC]/, true],
+  ["Hebrew", /[\u0591-\u05F4]/],
+  ["Armenian", /[\u0531-\u058A]/],
+  ["Georgian", /[\u10A0-\u10FF]/],
+  ["Devanagari", /[\u0900-\u097F]/],
+  ["Bengali", /[\u0980-\u09FE]/],
+  ["Gurmukhi", /[\u0A01-\u0A76]/],
+  ["Gujarati", /[\u0A81-\u0AFF]/],
+  ["Tamil", /[\u0B82-\u0BFA]/],
+  ["Telugu", /[\u0C00-\u0C7F]/],
+  ["Kannada", /[\u0C80-\u0CF2]/],
+  ["Malayalam", /[\u0D00-\u0D7F]/],
+  ["Sinhala", /[\u0D82-\u0DF4]/],
+  ["Thai", /[\u0E01-\u0E5B]/],
+  ["Lao", /[\u0E81-\u0EDF]/],
+  ["Myanmar", /[\u1000-\u109F]/],
+  ["Khmer", /[\u1780-\u17F9]/],
+];
+const fontFile = (name: string, bold: boolean) =>
+  path.join(process.cwd(), "assets/fonts", `NotoSans${name}-${bold ? "Bold" : "Regular"}.ttf`);
+const RIGHT_TO_LEFT = ["Arabic", "Hebrew"];
 
-// Arabic letters (names of products and workers): the same, with the font Noto Sans Arabic (also OFL).
-const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC]/;
-const AR_FONT = (bold: boolean) =>
-  path.join(process.cwd(), "assets/fonts", bold ? "NotoSansArabic-Bold.ttf" : "NotoSansArabic-Regular.ttf");
+/** Signs that no font here has, but that people type in the names of products. */
+const SIGNS: Record<string, string> = { "\u2212": "-", "\u2264": "<=", "\u2265": ">=", "\u2192": "->" };
 
-type Letters = "" | "am" | "ar";
-// Cut a text into pieces: Amharic, Arabic and other pieces. Spaces stay with the piece before.
-// Letters of a font we do not have become "?".
-function pieces(text: string, has: { am: boolean; ar: boolean }) {
-  const out: { font: Letters; t: string }[] = [];
+// Cut a text into pieces of one font. Spaces stay with the piece before. font "" = the normal letters.
+// Letters of a font we do not have (like Chinese) become "?".
+function pieces(typed: string) {
+  const text = typed.normalize("NFC").replace(/[\u2212\u2264\u2265\u2192]/g, (c) => SIGNS[c]);
+  const wide = WIDE.test(text.replace(/[\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC]/g, ""));
+  const out: { font: string; t: string }[] = [];
   for (const ch of text) {
     const last = out[out.length - 1];
-    const font: Letters =
-      ch === " " && last ? last.font : has.am && ETHIOPIC.test(ch) ? "am" : has.ar && ARABIC.test(ch) ? "ar" : "";
+    // Small signs inside a word (like the "joiners" of Hindi and Persian) belong to it.
+    const font =
+      (ch === " " || /[\u200B-\u200F]/.test(ch)) && last ? last.font : (SCRIPTS.find((s) => s[1].test(ch))?.[0] ?? "");
     if (last && last.font === font) last.t += ch;
     // Arabic is drawn from right to left, so a space at its end would land in front of it.
-    else if (last?.font === "ar" && last.t.endsWith(" ")) {
+    else if (last && RIGHT_TO_LEFT.includes(last.font) && last.t.endsWith(" ")) {
       last.t = last.t.trimEnd();
       out.push({ font, t: ` ${ch}` });
     } else out.push({ font, t: ch });
   }
-  return out.map((p) => (p.font ? p : { font: p.font, t: [...p.t].map((c) => (HELV_OK.test(c) ? c : "?")).join("") }));
+  const known = (c: string) => NORMAL_OK.test(c) || (wide && WIDE.test(c));
+  return {
+    wide,
+    parts: out.map((p) => (p.font ? p : { font: "", t: [...p.t].map((c) => (known(c) ? c : "?")).join("") })),
+  };
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -151,11 +177,7 @@ async function addPages(doc: PDFKit.PDFDocument, r: Report, company: string, cal
   const page = { size: "A4", layout: r.columns.length > 6 ? "landscape" : "portrait", margin: 36 } as const;
   doc.addPage(page);
   doc.fillColor("#000000");
-  const has = {
-    am: existsSync(AM_FONT(false)) && existsSync(AM_FONT(true)),
-    ar: existsSync(AR_FONT(false)) && existsSync(AR_FONT(true)),
-  };
-  // Write one text on one line. Amharic pieces use the Amharic font; the rest uses Helvetica.
+  // Write one text on one line. Every piece has its own font.
   // We place each piece ourselves, so the line never breaks, too long text ends with "...",
   // and Amharic and English letters sit on the same line.
   const write = (
@@ -165,23 +187,24 @@ async function addPages(doc: PDFKit.PDFDocument, r: Report, company: string, cal
     y?: number,
     opts: { width?: number; align?: string } = {},
   ) => {
-    const base = bold ? "Helvetica-Bold" : "Helvetica";
     text = [...text].slice(0, 300).join(""); // a cell never shows more than this
+    const cut = pieces(text);
+    const base = cut.wide ? fontFile("", bold) : bold ? "Helvetica-Bold" : "Helvetica";
     const own = x === undefined;
     const X = own ? 36 : x!;
     const Y = own ? doc.y : y!;
     const width = opts.width ?? doc.page.width - 72;
     // Arabic goes from right to left, and its letters join: the whole piece must be drawn at once ("features").
-    const parts = pieces(text, has).map((p) => ({
+    const parts = cut.parts.map((p) => ({
       ...p,
-      f: p.font === "am" ? AM_FONT(bold) : p.font === "ar" ? AR_FONT(bold) : base,
-      how: p.font === "ar" ? { features: [] as PDFKit.Mixins.OpenTypeFeatures[] } : {},
+      f: p.font ? fontFile(p.font, bold && !!SCRIPTS.find((s) => s[0] === p.font)![2]) : base,
+      how: RIGHT_TO_LEFT.includes(p.font) ? { features: [] as PDFKit.Mixins.OpenTypeFeatures[] } : {},
     }));
     const size = inside(doc)._fontSize;
     const w = (p: { f: string; t: string; how: object }) => doc.font(p.f).widthOfString(p.t, p.how);
     let total = parts.reduce((n, p) => n + w(p), 0);
     if (total > width) {
-      const end = { font: "" as Letters, t: "...", f: base, how: {} };
+      const end = { font: "", t: "...", f: base, how: {} };
       const dots = w(end);
       while (parts.length && total + dots > width) {
         const last = parts[parts.length - 1];
@@ -194,7 +217,7 @@ async function addPages(doc: PDFKit.PDFDocument, r: Report, company: string, cal
       parts.push(end);
       total += dots;
     }
-    const baseAscent = inside(doc.font(base))._font.ascender;
+    const baseAscent = inside(doc.font("Helvetica"))._font.ascender; // all lines stand on the same height
     let cx = opts.align === "right" ? X + width - total : X;
     for (const p of parts) {
       doc.font(p.f);
