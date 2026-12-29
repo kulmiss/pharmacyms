@@ -96,6 +96,20 @@ describe("a delivery", () => {
     expect(s.products[0]).toMatchObject({ qty: 345, value: 207, expiry: "2099-01-31" });
     await historyFits(p.id);
   });
+  it("the same batch on two days is one batch, with every buying price", async () => {
+    // The database library looked for 8.345000000000001 instead of 8.345, so it made a second batch.
+    const p = await product();
+    const costs = [8.345, 1.005, 7.013, 0.1, 33.333, 1234.567, 19.99];
+    const day = () =>
+      receive(
+        manager,
+        costs.map((cost) => line(p.id, { unitSize: 1, qty: 2, cost, batchNo: `C${cost}` })),
+      );
+    expect([(await day()).status, (await day()).status]).toEqual([200, 200]);
+    const b = await batches(p.id);
+    expect(b.map((x) => x.qty)).toEqual(costs.map(() => 4));
+    expect(b.map((x) => x.cost).sort()).toEqual([...costs].sort());
+  });
   it("wrong values: nothing is saved", async () => {
     const p = await product();
     const bad: [object, RegExp][] = [

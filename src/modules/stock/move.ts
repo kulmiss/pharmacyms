@@ -1,6 +1,7 @@
 // The ONLY place that changes the stock. Every change is saved: who, when, why and how much.
 import type { Batch, Prisma } from "@prisma/client";
 import { fail } from "@/lib/api";
+import { roundTo } from "@/lib/money";
 import { formatStock } from "@/lib/units";
 import { sameText } from "@/lib/same-text";
 import { fullName } from "@/modules/products/rules";
@@ -127,7 +128,8 @@ export async function findOrMakeBatch(tx: Tx, b: BatchInput): Promise<Batch> {
       productId: b.productId,
       batchNo: sameText(b.batchNo),
       expiry: toDate(b.expiry),
-      cost: b.cost,
+      // Never a plain number here: the database library looks for 8.345000000000001 instead of 8.345, and finds nothing.
+      cost: String(roundTo(b.cost, 6)),
       supplierId: b.supplierId ?? null,
     },
   });
