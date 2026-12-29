@@ -97,6 +97,10 @@ export function useFocusInside(box: RefObject<HTMLElement | null>, before: Eleme
     const el = box.current;
     if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
     return () => {
+      // The person is in another box already (or in the next window): the cursor stays there. Before, it was taken away
+      // and the typed text was lost.
+      const at = document.activeElement;
+      if (at && at !== document.body && !el?.contains(at)) return;
       // On a phone, going back to a text box would open the keyboard. Then we leave it.
       const text = before instanceof HTMLInputElement || before instanceof HTMLTextAreaElement;
       if (text && window.matchMedia("(pointer: coarse)").matches) return;

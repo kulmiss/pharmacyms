@@ -143,3 +143,39 @@ test("money out: write it down, and take a wrong line back @phone", async ({ bro
   await w.getByRole("button", { name: "Yes, take back" }).click();
   await expect(see(page, /Typed wrong/)).toBeVisible();
 });
+
+test("a window that closes does not take the cursor away from the box where the person types", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto("/money-out");
+  await page.getByRole("button", { name: "Write down money out" }).click();
+  const w = page.getByRole("dialog");
+  await w.getByLabel(/^How much/).fill("2");
+  await w.getByLabel("What for?").fill("Soap");
+  await w.getByLabel("From which cash box?").selectOption("");
+  let letIn = () => {};
+  const wait = new Promise<void>((ok) => (letIn = ok));
+  await page.route("**/api/v1/money-out", async (r) => {
+    await wait;
+    await r.continue();
+  });
+  await w.getByRole("button", { name: "Save" }).click();
+  const search = page.getByPlaceholder("Search by reason or worker");
+  await search.focus(); // the window is still there for a moment
+  letIn();
+  await expect(w).toHaveCount(0);
+  await page.waitForTimeout(200);
+  await page.keyboard.type("Soap");
+  await expect(search).toHaveValue("Soap");
+});
+
+test("after a window closes, the cursor is on the button again", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto("/money-out");
+  const open = page.getByRole("button", { name: "Write down money out" });
+  await open.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(open).toBeFocused();
+});
