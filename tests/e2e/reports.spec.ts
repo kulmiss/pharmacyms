@@ -68,3 +68,14 @@ test("pick dates, a branch, and save the files", async ({ browser }) => {
   await page.getByLabel(/^Dates/).selectOption("yesterday");
   await expect(see(page, "Ben Cashier")).toBeVisible();
 });
+
+test("a long report can be moved with the keyboard", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.owner);
+  await page.setViewportSize({ width: 1366, height: 600 });
+  await page.goto("/reports?type=stock_value");
+  const rows = page.locator("main .overflow-auto", { has: page.locator("table") }).first();
+  await expect(rows).toHaveAttribute("tabindex", "0");
+  await rows.focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => rows.evaluate((e) => e.scrollTop)).toBeGreaterThan(20);
+});
