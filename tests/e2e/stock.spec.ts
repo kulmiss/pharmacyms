@@ -271,3 +271,32 @@ test("the page of a product: each list has its own pages", async ({ browser }) =
   await page.reload();
   await expect(page.getByText(/^Showing 26 to 3\d of 3\d$/)).toBeVisible();
 });
+
+// Bug: after the first product the cursor is in "How many". The next scan went into that box, as the number.
+test("scanning one product after the other: each one is a new line", async ({ browser }) => {
+  const code = () => `4${Math.random().toString().slice(2, 14).padEnd(12, "0")}`;
+  const [one, two] = [code(), code()];
+  const unit = (barcode: string) => ({ units: [{ name: "box", size: 1, price: 5, barcode }] });
+  const [a, b] = [await newProduct(unit(one)), await newProduct(unit(two))];
+  const page = await loginAs(browser, PHONES.owner);
+  for (const url of ["/stock/receive", "/buying/orders/new"]) {
+    await page.goto(url);
+    await page.getByLabel("Find a product").click();
+    await page.keyboard.type(one);
+    await page.keyboard.press("Enter");
+    const [first, second] = [page.locator("[data-line]").nth(0), page.locator("[data-line]").nth(1)];
+    await expect(first).toContainText(a.name);
+    await expect(first.getByLabel("How many")).toBeFocused();
+    await page.keyboard.type("3");
+    await page.keyboard.type(two);
+    await page.keyboard.press("Enter");
+    await expect(second).toContainText(b.name);
+    await expect(first.getByLabel("How many")).toHaveValue("3");
+    await expect(second.getByLabel("How many")).toBeFocused();
+    await page.keyboard.type("88888888");
+    await page.keyboard.press("Enter");
+    await expect(see(page, "No product has the barcode 88888888.")).toBeVisible();
+    await expect(second.getByLabel("How many")).toHaveValue("");
+    await expect(page.locator("[data-line]")).toHaveCount(2);
+  }
+});

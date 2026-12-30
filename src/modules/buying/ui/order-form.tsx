@@ -13,6 +13,7 @@ import { useFormKey } from "@/lib/use-form-key";
 import { fullName } from "@/modules/products/rules";
 import type { Product } from "@/modules/products/ui/product-form";
 import { ProductPick } from "@/modules/products/ui/product-pick";
+import { looksScanned, useScanInBox, type ScanInBox } from "@/modules/products/ui/scan-in-box";
 import { SupplierPick } from "./supplier-pick";
 import type { GET as ProductStock } from "@/app/api/v1/stock/product/[id]/route";
 
@@ -85,6 +86,7 @@ export function OrderForm({
         );
     } catch {} // only a help: the worker can type the price
   };
+  const scan = useScanInBox(add);
   const total = lines.reduce((n, l) => n + (typedNumber(l.qty) || 0) * (typedNumber(l.cost, money.decimals) || 0), 0);
   const save = async () => {
     const out = [];
@@ -125,7 +127,7 @@ export function OrderForm({
         )}
         <ol className="space-y-3">
           {lines.map((l, i) => (
-            <OrderRow key={l.key} l={l} i={i} set={set} drop={drop} />
+            <OrderRow key={l.key} l={l} i={i} set={set} drop={drop} scan={scan} />
           ))}
         </ol>
       </section>
@@ -156,11 +158,13 @@ const OrderRow = memo(function OrderRow({
   i,
   set,
   drop,
+  scan,
 }: {
   l: OrderLine;
   i: number;
   set: (key: string, patch: Partial<OrderLine>) => void;
   drop: (key: string) => void;
+  scan: ScanInBox;
 }) {
   const { can, cash, money } = useApp();
   const seeCost = can("costs.view");
@@ -188,6 +192,11 @@ const OrderRow = memo(function OrderRow({
             inputMode="numeric"
             value={l.qty}
             onChange={(e) => set(l.key, { qty: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || !looksScanned(l.qty)) return;
+              e.preventDefault();
+              void scan(l.qty, (qty) => set(l.key, { qty }));
+            }}
           />
         </Field>
         <Field label="Unit">
