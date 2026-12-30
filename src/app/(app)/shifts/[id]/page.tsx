@@ -12,6 +12,7 @@ import { api, errorText, fetcher } from "@/lib/client";
 import { BAD_NUMBER, typedNumber } from "@/lib/money";
 import { many } from "@/lib/plural";
 import { Difference } from "@/modules/sales/ui/difference";
+import { isCode } from "@/modules/sell/cart";
 import { SalesTable } from "@/modules/sales/ui/sales-table";
 import type { GET as ShiftGet } from "@/app/api/v1/shifts/[id]/route";
 
@@ -139,6 +140,7 @@ function CloseWindow({
   const [error, setError] = useState<string | null>(null);
   const go = async () => {
     const n = typedNumber(text, money.decimals);
+    if (isCode(new Set<string>(), text)) return setError("This is a barcode, not money. Please type the money.");
     if (n === null) return setError("Please count the money in the cash box and type it.");
     if (!Number.isFinite(n) || n < 0) return setError(BAD_NUMBER);
     setBusy(true);

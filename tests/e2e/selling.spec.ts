@@ -196,7 +196,7 @@ test("a manager with a small limit is picked, then the discount grows: another m
   browser,
 }) => {
   const p = await newProduct();
-  const page = await loginAs(browser, PHONES.cashier);
+  const page = await loginAs(browser, PHONES.cashier, { serviceWorkers: "block" });
   // One more manager on this computer, who may give 20% at most.
   await page.route("**/api/v1/sell/start", async (r) => {
     const res = await r.fetch();
@@ -361,6 +361,9 @@ test("a manager closes a forgotten shift, and turns a computer off", async ({ br
     .filter({ has: boss.getByRole("cell", { name: letter, exact: true }) })
     .click();
   await boss.getByRole("button", { name: "Close this shift" }).click();
+  await boss.getByLabel(/Money in the cash box/).fill("6001234567890");
+  await boss.getByRole("dialog").getByRole("button", { name: "Close the shift" }).click();
+  await expect(boss.getByText("This is a barcode, not money.")).toBeVisible();
   await boss.getByLabel(/Money in the cash box/).fill("100");
   await boss.getByRole("dialog").getByRole("button", { name: "Close the shift" }).click();
   await expect(see(boss, "Right")).toBeVisible();
@@ -401,7 +404,8 @@ test("the owner turns a product off while the customer pays", async ({ browser }
 
 test("hold is turned off while a sale is on hold: it can still be opened", async ({ browser }) => {
   const p = await newProduct();
-  const page = await counter(browser);
+  // Safari gives the test no requests of a page with a service worker.
+  const page = await counter(browser, { serviceWorkers: "block" });
   await add(page, p.name);
   await page.keyboard.press("F4");
   await page.getByRole("dialog").getByRole("button", { name: "Hold", exact: true }).click();
@@ -421,7 +425,7 @@ test("hold is turned off while a sale is on hold: it can still be opened", async
 });
 
 test("a branch that is turned off: the selling page says it", async ({ browser }) => {
-  const page = await counter(browser);
+  const page = await counter(browser, { serviceWorkers: "block" });
   // The answer of the server for a closed branch. The real branch stays open: the other tests sell in it.
   await page.route("**/api/v1/sell/start", async (r) => {
     const res = await r.fetch();
