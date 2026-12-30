@@ -23,7 +23,7 @@ type Batch = Data["batches"][number];
 /** On the page of a product: the batches in each branch, and the history. */
 export function ProductStock({ product: p }: { product: Product }) {
   const { can, cash, user } = useApp();
-  const { open } = useBranches();
+  const { branches: all } = useBranches();
   const { data, mutate } = useSWR<Data>(`/stock/product/${p.id}`, fetcher);
   const [tab, setTab] = useState<string>("now");
   const [out, setOut] = useState<Batch | null>(null);
@@ -35,7 +35,10 @@ export function ProductStock({ product: p }: { product: Product }) {
     setPlace(null);
     void mutate();
   };
-  const branches = open.filter((b) => user.allBranches || b.id === user.branchId);
+  // A branch that is turned off can still have stock. The list of all products counts it, so it must be here too.
+  const branches = all.filter(
+    (b) => (user.allBranches || b.id === user.branchId) && (b.active || data?.batches.some((x) => x.branchId === b.id)),
+  );
   const placeOf = (branchId: string) => data?.places.find((x) => x.branchId === branchId);
   return (
     <section>
@@ -69,10 +72,11 @@ export function ProductStock({ product: p }: { product: Product }) {
                     </span>
                     <span className="block text-lg font-semibold">
                       <span className={sum < 0 ? "text-red-600" : ""}>{formatStock(sum, p.units)}</span>{" "}
-                      {low > 0 && sum <= low && <Badge color="amber">Low</Badge>}
+                      {b.active && low > 0 && sum <= low && <Badge color="amber">Low</Badge>}
+                      {!b.active && <Badge>This branch is turned off</Badge>}
                     </span>
                   </span>
-                  {can("products.manage") && (
+                  {b.active && can("products.manage") && (
                     <Button size="sm" variant="secondary" onClick={() => setPlace(b.id)}>
                       Shelf and lowest stock
                     </Button>
@@ -91,12 +95,12 @@ export function ProductStock({ product: p }: { product: Product }) {
                       </span>
                       <span className="flex flex-wrap items-center gap-2">
                         <ExpiryBadge expiry={x.expiry} />
-                        {can("stock.receive") && (
+                        {b.active && can("stock.receive") && (
                           <Button size="sm" variant="ghost" onClick={() => setFix(x)}>
                             Correct
                           </Button>
                         )}
-                        {can("stock.remove") && x.qty > 0 && (
+                        {b.active && can("stock.remove") && x.qty > 0 && (
                           <Button size="sm" variant="ghost" onClick={() => setOut(x)}>
                             Take out
                           </Button>

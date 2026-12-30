@@ -224,3 +224,21 @@ test("bad internet: Enter in the product box tries the search again", async ({ b
   await box.press("Enter");
   await expect(see(page, `1. ${a.name}`)).toBeVisible();
 });
+
+// Bug: the list of the stock counted a branch that is turned off, but the page of the product did not show it.
+test("the page of a product shows the stock of a branch that is turned off", async ({ browser }) => {
+  const p = await newProduct();
+  await receive(p.id);
+  const old = await testDb.branch.create({ data: { name: `Old shop ${unique()}`, active: false } });
+  await testDb.batch.create({ data: { productId: p.id, branchId: old.id, qty: 200, cost: 1 } });
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto(`/products/${p.id}`);
+  await expect(see(page, "3 boxes")).toBeVisible();
+  await expect(page.getByText(old.name)).toHaveCount(0); // a manager of one branch sees only the own branch
+  const owner = await loginAs(browser, PHONES.owner);
+  await owner.goto(`/products/${p.id}`);
+  const box = owner.locator("div", { hasText: old.name }).filter({ hasText: "This branch is turned off" }).last();
+  await expect(box).toContainText("2 boxes");
+  await expect(box.getByRole("button", { name: "Take out" })).toHaveCount(0);
+  await testDb.batch.updateMany({ where: { branchId: old.id }, data: { qty: 0 } });
+});
