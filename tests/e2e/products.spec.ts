@@ -168,3 +168,37 @@ test("Excel: a too big file gets a clear answer, and the file that was checked i
   // The file that was checked is saved. Before, Firefox waited for ever and Safari said "No connection".
   await expect(see(page, "Saved: 1 new product, 0 changed.")).toBeVisible();
 });
+
+// Once in Safari, a search vanished that was typed while the page was starting. Here: at many moments of the start.
+test("a search typed while the page starts stays, and it searches", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const label = "Search by name, medicine or barcode";
+  const lost: string[] = [];
+  for (let i = 0; i < 24; i++) {
+    const page = await loginAs(browser, PHONES.manager);
+    // Even: some time after the box is on the screen. Odd: some time after React has put its mark on it.
+    await page.addInitScript(`{
+      const ports = new MessageChannel();
+      let since = 0;
+      ports.port1.onmessage = () => {
+        const box = document.querySelector('[aria-label="${label}"]');
+        const mark = box && Object.keys(box).some((k) => k.startsWith("__reactProps"));
+        if (box && (mark || ${i % 2 === 0})) since ||= performance.now();
+        if (!since || performance.now() - since < ${i % 2 ? i : i * 12}) return ports.port2.postMessage(0);
+        window.typedAt = "mark " + mark + ", menu " + !window.typedEarly;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(box, "paracetmol");
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      ports.port2.postMessage(0);
+    }`);
+    await page.goto("/products");
+    const ok = await page.waitForURL(/q=paracetmol/, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+    const text = await page.getByLabel(label).inputValue();
+    if (!ok || text !== "paracetmol") lost.push(`${i}: ${await page.evaluate("window.typedAt")}, box "${text}"`);
+    await page.context().close();
+  }
+  expect(lost).toEqual([]);
+});
