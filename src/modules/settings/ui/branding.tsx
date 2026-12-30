@@ -68,13 +68,13 @@ export function Branding({ s, onSaved }: { s: Settings["settings"]; onSaved: () 
         <ImagePick
           label="Logo"
           value={b.logoUrl}
-          onChange={(v) => setB({ ...b, logoUrl: v })}
+          onChange={(logoUrl) => setB((now) => ({ ...now, logoUrl }))}
           hint="A square picture works best."
         />
         <ImagePick
           label="Login page picture"
           value={b.loginImageUrl}
-          onChange={(v) => setB({ ...b, loginImageUrl: v })}
+          onChange={(loginImageUrl) => setB((now) => ({ ...now, loginImageUrl }))}
           hint="A big picture shown next to the login form on computers."
         />
         <div className="flex justify-end">

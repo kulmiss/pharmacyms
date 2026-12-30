@@ -7,6 +7,9 @@ import type { GET as WebsiteGet } from "@/app/api/v1/website/route";
 
 export type Website = ApiData<typeof WebsiteGet>;
 
+/** A picture comes some seconds after it was picked. Then use a function: it gets the newest texts. */
+export type Change = (patch: Partial<WebsiteSettings> | ((now: WebsiteSettings) => Partial<WebsiteSettings>)) => void;
+
 /** The last save. The page waits for it before it reads the draft again (someone leaves and comes back fast). */
 let lastSave: Promise<unknown> = Promise.resolve();
 export const readWebsite = () => lastSave.then(() => api<Website>("/website"));
@@ -48,8 +51,8 @@ export function useDraft(start: Website) {
     return next;
   };
 
-  const change = (patch: Partial<WebsiteSettings>) => {
-    now.current = { ...now.current, ...patch };
+  const change: Change = (patch) => {
+    now.current = { ...now.current, ...(typeof patch === "function" ? patch(now.current) : patch) };
     setSite(now.current);
     open.current = true;
     setSaving(true);

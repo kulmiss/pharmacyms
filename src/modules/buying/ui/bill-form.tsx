@@ -75,7 +75,7 @@ export function BillForm({
           <div className="grid gap-3 sm:grid-cols-3">
             <SupplierPick
               value={f.supplierId}
-              onChange={(supplierId) => setF({ ...f, supplierId })}
+              onChange={(supplierId) => setF((now) => ({ ...now, supplierId }))}
               none={d.kind === "OLD" ? undefined : "No supplier"}
               disabled={!!d.orderId}
             />

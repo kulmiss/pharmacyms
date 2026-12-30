@@ -112,3 +112,33 @@ test("a very long name without a space does not make a page wider than the scree
   await expect(his.getByRole("heading", { name: /^Hello, Worker/ })).toBeVisible();
   await noSideScroll(his);
 });
+
+// Bug: when a picture arrived, the form went back to how it was when the picture was picked. What was typed in between
+// was lost, and of two pictures only the last one stayed.
+test("slow internet: what is typed while a picture is on its way stays", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.superAdmin);
+  await page.goto("/settings");
+  const slogan = page.getByLabel("Slogan");
+  await expect(slogan).toBeVisible();
+  let n = 0;
+  await page.route("**/api/v1/uploads*", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1000 * ++n));
+    await r.continue();
+  });
+  const picture = {
+    name: "logo.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  };
+  const files = page.locator("input[type=file]");
+  await files.nth(0).setInputFiles(picture);
+  await files.nth(1).setInputFiles(picture);
+  await slogan.fill("Typed while it uploads");
+  await expect(page.getByText("Uploading...")).toHaveCount(2);
+  await expect(page.getByText("Uploading...")).toHaveCount(0);
+  await expect(slogan).toHaveValue("Typed while it uploads");
+  await expect(page.locator("main").getByRole("button", { name: "Remove", exact: true })).toHaveCount(2);
+});
