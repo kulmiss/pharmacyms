@@ -225,6 +225,36 @@ test("bad internet: Enter in the product box tries the search again", async ({ b
   await expect(see(page, `1. ${a.name}`)).toBeVisible();
 });
 
+// Bug: on this page the menu works first, and the box a moment later (2 seconds on a slow phone). A scan then was lost.
+test("a scan after the menu works, but before the box works, is not lost", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await loginAs(browser, PHONES.manager);
+  await page.addInitScript(`{
+    const text = ${JSON.stringify(p.name)};
+    const box = () => document.querySelector('[aria-label="Find a product"]');
+    const put = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    const press = (key) => box().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    // A fast scanner: one letter after the other, then Enter.
+    const scan = (i) => {
+      if (i === text.length) return press("Enter");
+      press(text[i]);
+      put.call(box(), box().value + text[i]);
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+      setTimeout(scan, 3, i + 1);
+    };
+    const ports = new MessageChannel();
+    let started = false;
+    ports.port1.onmessage = () => {
+      started ||= !!window.typedEarly;
+      if (started && !window.typedEarly && box()) scan(0);
+      else ports.port2.postMessage(0);
+    };
+    ports.port2.postMessage(0);
+  }`);
+  await page.goto("/stock/receive");
+  await expect(see(page, `1. ${p.name}`)).toBeVisible();
+});
+
 // Bug: the list of the stock counted a branch that is turned off, but the page of the product did not show it.
 test("the page of a product shows the stock of a branch that is turned off", async ({ browser }) => {
   const p = await newProduct();
