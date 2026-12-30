@@ -133,7 +133,11 @@ test("money out: write it down, and take a wrong line back @phone", async ({ bro
   await w.getByLabel("From which cash box?").selectOption("");
   await noSideScroll(page);
   await w.getByRole("button", { name: "Save" }).click();
-  await page.getByPlaceholder("Search by reason or worker").fill(what);
+  const search = page.getByPlaceholder("Search by reason or worker");
+  await search.fill(what);
+  await expect(search).toHaveValue(what); // the window that closes at this moment does not take the text away
+  await expect(page).toHaveURL(/q=Tea/);
+  await expect(search).toHaveValue(what);
   await expect(see(page, what)).toBeVisible();
   await expect(see(page, "7.50 KES")).toBeVisible();
   await expect(see(page, /Showing 1 to 1 of 1/)).toBeVisible();
