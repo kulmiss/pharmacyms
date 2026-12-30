@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { lockSecret, openSecret } from "@/lib/secret-box";
 
 // Where the Twilio keys come from.
-// 1. Settings > Messages (Twilio), typed by the super admin. Saved in the database. The token is locked (encrypted).
+// 1. Settings > SMS, typed by the super admin. Saved in the database. The token is locked (encrypted).
 // 2. If nothing is saved there, the .env file (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, ...), like before.
 // The super admin can also turn all messages off here, without deleting the keys.
 // These keys are NOT part of the normal settings list, so the owner never sees them.

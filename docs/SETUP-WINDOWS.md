@@ -58,7 +58,7 @@ The 3 files also work when the `pharmacyms` folder is inside Ubuntu (WSL, the sm
 
 - A copy of both databases and the photos is made every day in the `backups` folder.
 - The last 14 days are kept.
-- **Password:** the files hold customer names and phone numbers. In `.env` set `BACKUP_PASSWORD` to lock them.
+- **Password:** the files hold your sales, prices, and the names and phone numbers of your workers. In `.env` set `BACKUP_PASSWORD` to lock them.
   Write the password on paper. If you lose it, nobody can open the backups.
 - **Second copy:** if this laptop breaks or is stolen, the `backups` folder is lost too.
   So send each copy to a second place as well. In `.env` set `BACKUP_COPY_DIR` to a USB disk or to your

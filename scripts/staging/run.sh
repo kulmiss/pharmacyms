@@ -90,6 +90,8 @@ check "Safety headers are sent" bash -c "curl -sI --noproxy '*' --cacert '$CA' $
 check "The app does not run as root" bash -c "$C exec -T app sh -c 'grep -q \"^Uid:[[:space:]]*1000\" /proc/1/status'"
 check "The app can not change its own program files" bash -c "! $C exec -T -u node app sh -c 'touch /app/package.json || touch /app/src/x || touch /app/.next/server/x'"
 check "Very big upload (9 MB) is blocked by Caddy" bash -c "head -c 9000000 /dev/zero | curl -s --noproxy '*' --cacert '$CA' -o /dev/null -w '%{http_code}' -X POST --data-binary @- $BASE/api/v1/uploads | grep -q 413"
+check "A sales file may be bigger (9 MB reaches the app)" bash -c "head -c 9000000 /dev/zero | curl -s --noproxy '*' --cacert '$CA' -o /dev/null -w '%{http_code}' -X POST --data-binary @- $BASE/api/v1/sell/import | grep -Eq '40[0-9]'"
+check "A sales file of 33 MB is blocked by Caddy" bash -c "head -c 33000000 /dev/zero | curl -s --noproxy '*' --cacert '$CA' -o /dev/null -w '%{http_code}' -X POST --data-binary @- $BASE/api/v1/sell/import | grep -q 413"
 check "Database is not open to the internet (only this computer)" bash -c "$C port db 5432 | grep -q '^127.0.0.1:'"
 check "Database uses the password from .env (DB_PASSWORD)" bash -c "docker run --rm --network ${COMPOSE_PROJECT_NAME}_default -e PGPASSWORD='$DB_PASSWORD' postgres:16 psql -h db -U postgres -d postgres -tAc 'SELECT 1' | grep -q 1"
 check "The old easy password 'postgres' is refused" bash -c "! docker run --rm --network ${COMPOSE_PROJECT_NAME}_default -e PGPASSWORD=postgres postgres:16 psql -h db -U postgres -d postgres -tAc 'SELECT 1'"

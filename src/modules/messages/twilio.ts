@@ -2,7 +2,7 @@ import { getTwilioConfig, type TwilioConfig } from "./twilio-config";
 
 // Talks to Twilio (the service that sends SMS).
 // We use Twilio's web API directly, so no extra package is needed.
-// The keys come from Settings > Messages (Twilio), or from the .env file (see twilio-config.ts).
+// The keys come from Settings > SMS, or from the .env file (see twilio-config.ts).
 // TWILIO_API_URL is only for tests (a fake Twilio). Leave it empty in real use.
 
 export type SendResult =

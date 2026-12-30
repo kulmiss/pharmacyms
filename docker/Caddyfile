@@ -27,13 +27,23 @@
 	}
 }
 
+# Refuse very big requests before they reach the app. A photo has 6 MB at most. Only the file with sales from a computer
+# without internet can be bigger (30 MB).
+(max-size) {
+	@sales-file path /api/v1/sell/import
+	request_body @sales-file {
+		max_size 32MB
+	}
+	@not-sales-file not path /api/v1/sell/import
+	request_body @not-sales-file {
+		max_size 8MB
+	}
+}
+
 # Real system
 {$DOMAIN} {
 	encode zstd gzip
-	# Refuse very big requests before they reach the app. The biggest real one is a 6 MB photo.
-	request_body {
-		max_size 8MB
-	}
+	import max-size
 	import please-wait
 	import to-app app:3000
 }
@@ -41,9 +51,7 @@
 # Demo website (set DEMO_DOMAIN in .env, for example demo.yourcompany.com)
 {$DEMO_DOMAIN} {
 	encode zstd gzip
-	request_body {
-		max_size 8MB
-	}
+	import max-size
 	import please-wait
 	import to-app demo:3000
 }

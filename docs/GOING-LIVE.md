@@ -32,7 +32,7 @@ Background work (emails, stock alerts, Watchdog) runs by itself. Photos stay on 
    ```
    (Is the project on GitHub private? Then read "Private project on GitHub" below first.)
 
-   Fill in: `SUPERADMIN_NAME`, `SUPERADMIN_PHONE`, `SUPERADMIN_PASSWORD` (your own password, 10 letters and numbers or more; the setup refuses the example password `change-me-now`), `DB_PASSWORD` (see "Database password" below), `BACKUP_PASSWORD` (see "Password for the backup files" below), `DOMAIN`, `DEMO_DOMAIN`, `CRON_SECRET` (any long random text), `SETTINGS_KEY` (any long random text, 32 letters or more; never change it), and Twilio if you have it (or type the Twilio keys later in Settings > Messages (Twilio)).
+   Fill in: `SUPERADMIN_NAME`, `SUPERADMIN_PHONE`, `SUPERADMIN_PASSWORD` (your own password, 10 letters and numbers or more; the setup refuses the example password `change-me-now`), `DB_PASSWORD` (see "Database password" below), `BACKUP_PASSWORD` (see "Password for the backup files" below), `DOMAIN`, `DEMO_DOMAIN`, `CRON_SECRET` (any long random text), `SETTINGS_KEY` (any long random text, 32 letters or more; never change it), and Twilio if you have it (or type the Twilio keys later in Settings > SMS).
 5. Start:
    ```
    docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
