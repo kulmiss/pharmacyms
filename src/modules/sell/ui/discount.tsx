@@ -43,7 +43,8 @@ export function DiscountWindow({
   const bosses = approvers.filter(
     (a) => a.maxDiscount >= percent - 0.01 && (a.id !== worker.id || !worker.maxDiscount),
   );
-  const boss = who || (bosses.length === 1 ? bosses[0].id : "");
+  // The picked manager can be gone from the list while this window is open (turned off a moment ago).
+  const boss = bosses.some((b) => b.id === who) ? who : bosses.length === 1 ? bosses[0].id : "";
   const ok = async () => {
     if (badDiscount)
       return setError(

@@ -192,6 +192,39 @@ test("a big discount: the manager types the PIN, the cashier stays logged in", a
   await paid(page);
 });
 
+test("a manager with a small limit is picked, then the discount grows: another manager must say yes", async ({
+  browser,
+}) => {
+  const p = await newProduct();
+  const page = await loginAs(browser, PHONES.cashier);
+  // One more manager on this computer, who may give 20% at most.
+  await page.route("**/api/v1/sell/start", async (r) => {
+    const res = await r.fetch();
+    const data = await res.json();
+    if (data.start)
+      data.start.approvers.push({ ...data.start.approvers[0], id: "small", name: "Small Boss", maxDiscount: 20 });
+    await r.fulfill({ response: res, json: data });
+  });
+  await page.goto("/sell");
+  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByLabel(/Money in the cash box now/).fill("100");
+  await page.getByRole("button", { name: "Open the shift" }).click();
+  await add(page, p.name);
+  await page.keyboard.press("F8");
+  const box = page.getByRole("dialog");
+  await box.getByRole("textbox", { name: "Discount" }).fill("15");
+  await box.getByRole("combobox", { name: "Manager" }).selectOption({ label: "Small Boss" });
+  await box.getByRole("textbox", { name: "Discount" }).fill("25");
+  // Only the owner may give so much, so the owner is picked now.
+  await expect(box.getByRole("combobox", { name: "Manager" }).locator("option:checked")).toHaveText("Olivia Owner");
+  await box.getByLabel("PIN of the manager").fill("1111");
+  await box.getByRole("button", { name: "Manager says yes" }).click();
+  await expect(box).toContainText("The PIN is wrong");
+  await box.getByLabel("PIN of the manager").fill("2580");
+  await box.getByRole("button", { name: "Manager says yes" }).click();
+  await expect(page.getByText("Olivia Owner said yes")).toBeVisible();
+});
+
 test("expired and out of stock: a clear warning, and the same medicine from another maker", async ({ browser }) => {
   const generic = `Genericin ${unique()}`;
   const old = await newProduct({ expiry: "2020-01-31", qty: 50 });
@@ -341,6 +374,29 @@ test("a manager closes a forgotten shift, and turns a computer off", async ({ br
   await expect(boss.getByText("Turned off").first()).toBeVisible();
   await page.reload();
   await expect(page.getByText("This computer is turned off for selling")).toBeVisible();
+});
+
+test("the owner turns a product off while the customer pays", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await counter(browser);
+  await add(page, p.name);
+  await page.keyboard.press("F9");
+  const pay = page.getByRole("dialog", { name: "Payment" });
+  await expect(pay).toBeVisible();
+  expect((await call(await login(PHONES.owner), "PATCH", `/products/${p.id}`, { active: false })).status).toBe(200);
+  // The page asks for news every 30 seconds. "online" asks now.
+  const news = page.waitForResponse((r) => r.url().includes("/sell/catalog") && r.ok());
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await news;
+  await expect(page.getByTestId("cart-line")).toContainText("This product cannot be sold any more");
+  await pay.getByRole("button", { name: "Finish the sale" }).click();
+  await expect(pay.getByText("Please take out the product that cannot be sold.")).toBeVisible();
+  await pay.getByRole("button", { name: "Back" }).click();
+  await page
+    .getByTestId("cart-line")
+    .getByRole("button", { name: /Take out|Remove/ })
+    .click();
+  await expect(page.getByTestId("cart-line")).toHaveCount(0);
 });
 
 test("a branch that is turned off: the selling page says it", async ({ browser }) => {

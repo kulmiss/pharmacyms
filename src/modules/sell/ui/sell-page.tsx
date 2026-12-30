@@ -573,6 +573,7 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
         <PayWindow
           view={view}
           start={start}
+          stop={stop}
           onClose={closeWindow}
           onDone={(f) => {
             setLast(f);

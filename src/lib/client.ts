@@ -146,6 +146,11 @@ export function markField(path: string) {
 
 /** The message to show for a failed action (api() throws a ClientError with a clear message). */
 export function errorText(e: unknown): string {
+  // A mistake in our own code: "Cannot read properties of undefined" says nothing to a cashier.
+  if (e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError) {
+    console.error(e);
+    return "Something went wrong. Please try again, or open the page again.";
+  }
   return e instanceof Error ? e.message : String(e);
 }
 

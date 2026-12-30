@@ -22,11 +22,14 @@ export type Finished = { receipt: SavedReceipt; change: number };
 export function PayWindow({
   view,
   start,
+  stop,
   onClose,
   onDone,
 }: {
   view: CartView;
   start: Start;
+  /** Why this sale cannot be paid now. News can come while this window is open: the owner turned the product off. */
+  stop: string | null;
   onClose: () => void;
   onDone: (f: Finished) => void;
 }) {
@@ -64,6 +67,7 @@ export function PayWindow({
 
   const finish = async () => {
     if (busy) return;
+    if (stop) return setError(stop);
     if (plan.cash > 0 && index.byBarcode.has(given.trim())) return setError(SCANNED);
     if (plan.problem) return setError(plan.problem);
     setBusy(true);
