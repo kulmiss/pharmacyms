@@ -107,8 +107,15 @@ describe("settings", () => {
     expect((await save({ mobile: [{ ...one, name: " " }], bank: [] })).status).toBe(400);
     const now = (await settings()).payments.mobile;
     expect(now).toContainEqual(one);
-    // A name that is not in the list any more stays, turned off: old sales still need it.
-    expect(now.find((p: { id: string }) => p.id === "demo-mobile")).toMatchObject({ on: false });
+    // A name that is missing was added by someone else while this page was open. It stays as it is.
+    expect(now.find((p: { id: string }) => p.id === "demo-mobile")).toMatchObject({ on: true });
+    // Both added the same name at the same moment: one of them must look again. No list with the name two times.
+    const twice = await save({ mobile: [{ id: "m3", name: "Quick pay", on: true }], bank: [] });
+    expect([twice.status, twice.data.error]).toEqual([
+      409,
+      "Someone else changed these names just now. Please open the page again.",
+    ]);
+    expect((await settings()).payments.mobile).toHaveLength(now.length);
   });
   it("numbers out of range are refused", async () => {
     for (const bad of [

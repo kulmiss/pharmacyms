@@ -47,11 +47,15 @@ export const PATCH = route({ perm: ["settings.manage", "tax.manage"] }, async ({
     const stop = await priceTooFine(db, now.decimals);
     if (stop) fail(409, stop, "decimals");
   }
-  // A name of a mobile money service or bank that was used stays in the old sales, so its line can only be turned off.
+  // The page never leaves out a saved name, it only turns it off. So a missing name was added by someone else while this
+  // page was open. It stays as it is. Before, it was turned off, and the workers could not pick it any more.
   if (data.payments)
-    for (const kind of ["mobile", "bank"] as const)
-      for (const p of before.payments[kind])
-        if (!data.payments[kind].some((x) => x.id === p.id)) data.payments[kind].push({ ...p, on: false });
+    for (const kind of ["mobile", "bank"] as const) {
+      const list = data.payments[kind];
+      list.push(...before.payments[kind].filter((p) => !list.some((x) => x.id === p.id)));
+      const same = new Set(list.map((p) => p.name.toLowerCase())).size < list.length;
+      if (same || list.length > 20) fail(409, "Someone else changed these names just now. Please open the page again.");
+    }
   // A page that was open since before an update does not know every message. Those texts stay as they are.
   if (data.messageTexts) data.messageTexts = { ...before.messageTexts, ...data.messageTexts };
   for (const [k, message] of Object.entries(SUPER_ADMIN_ONLY))
