@@ -602,7 +602,9 @@ export async function holdCart(note: string, total: number) {
   };
   const cart = emptyCart(newId());
   const held = await save(["kv"], async (s) => {
-    const all = [h, ...((await wait(s("kv").get("held"))) ?? [])] as Held[];
+    const before = ((await wait(s("kv").get("held"))) ?? []) as Held[];
+    // A double click on a slow computer, or a second window: the same sale waits only one time.
+    const all = before.some((x) => x.cart.id === h.cart.id) ? before : [h, ...before];
     s("kv").put(all, "held");
     s("kv").put(cart, "cart");
     return all;
@@ -617,7 +619,7 @@ export async function openHeld(id: string, totalNow: number) {
     const h = all.find((x) => x.id === id);
     if (!h) throw new Error("This sale was opened in another window already.");
     let held = all.filter((x) => x.id !== id);
-    if (now.lines.length)
+    if (now.lines.length && !all.some((x) => x.cart.id === now.id))
       held = [
         {
           id: newId(),

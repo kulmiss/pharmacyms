@@ -378,3 +378,22 @@ test("1,000 with mobile money is a thousand, the rest is cash", async ({ browser
     ["MOBILE", 1000],
   ]);
 });
+
+// Bug: on a slow computer, a double click on Hold put the same sale on hold two times. The second one could never be sold.
+test("a double click on Hold and on Open works one time", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await counter(browser);
+  await add(page, p.name);
+  await page.getByRole("button", { name: "Hold", exact: true }).click();
+  const twice = (b: HTMLElement) => {
+    b.click();
+    b.click();
+  };
+  await page.getByRole("dialog").getByRole("button", { name: "Hold" }).evaluate(twice);
+  await expect(page.getByTestId("cart-line")).toHaveCount(0);
+  await page.getByRole("button", { name: "On hold (1)" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).evaluate(twice);
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+  await expect(page.getByText("opened in another window")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "On hold", exact: true })).toBeVisible();
+});

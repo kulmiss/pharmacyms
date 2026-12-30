@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { Button, Confirm, Empty, Field, Input, Modal, useToast } from "@/components/ui";
@@ -12,13 +12,17 @@ import { onEnter } from "./pay";
 export function HoldWindow({ total, onClose }: { total: number; onClose: () => void }) {
   const [note, setNote] = useState("");
   const toast = useToast();
+  const busy = useRef(false);
   const go = async () => {
+    if (busy.current) return;
+    busy.current = true;
     try {
       await holdCart(note.trim(), total);
       toast.ok("The sale is on hold.");
       onClose();
     } catch (e) {
       toast.error(errorText(e));
+      busy.current = false;
     }
   };
   return (
@@ -46,12 +50,16 @@ export function HeldWindow({ start, total, onClose }: { start: Start; total: num
   const { when } = useApp();
   const toast = useToast();
   const [drop, setDrop] = useState<Held | null>(null);
+  const busy = useRef(false);
   const open = async (h: Held) => {
+    if (busy.current) return; // the second click of a double click
+    busy.current = true;
     try {
       await openHeld(h.id, total);
       onClose();
     } catch (e) {
       toast.error(errorText(e));
+      busy.current = false;
     }
   };
   return (
