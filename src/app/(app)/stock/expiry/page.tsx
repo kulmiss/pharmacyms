@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { CalendarCheck2, PackageMinus } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { BranchFilter, useBranches } from "@/components/branch-pick";
@@ -36,7 +36,11 @@ export default function ExpiryPage() {
       batches: list.map((b) => ({ ...b, name: fullName(b.product), units: b.product.units })),
     });
   };
-  const chosen = useMemo(() => (rows ?? []).filter((b) => picked.has(b.id)), [rows, picked]);
+  // The table shows one page. The batches that were picked on the other pages stay here: before, the bar said
+  // "130 picked", but only those of this page were taken out.
+  const [known] = useState(() => new Map<string, Row>());
+  for (const b of rows ?? []) known.set(b.id, b);
+  const chosen = [...picked].flatMap((id) => known.get(id) ?? []);
   const columns: Column<Row>[] = [
     {
       key: "name",

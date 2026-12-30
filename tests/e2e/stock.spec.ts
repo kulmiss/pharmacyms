@@ -1,10 +1,14 @@
 import { test, expect } from "./fixtures";
+import { testDb } from "../api/db";
 import { call, login } from "../api/helpers";
 import { loginAs, noSideScroll, PHONES, see, scan } from "./helpers";
 
+/** Two tests can start in the same moment, so the time alone is not enough. */
+const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+
 /** A new product, made through the API. */
 async function newProduct(more: object = {}) {
-  const name = `Stocky ${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const name = `Stocky ${unique()}`;
   const r = await call(await login(PHONES.owner), "POST", "/products", {
     name,
     units: [
@@ -59,7 +63,7 @@ test("receive a delivery, see it on the product, take some out @phone", async ({
 });
 
 test("count a shelf with Enter, then the manager says yes @phone", async ({ browser, contextOptions }) => {
-  const shelf = `Q${Date.now()}`;
+  const shelf = `Q${unique()}`;
   const [a, b] = [await newProduct({ shelf }), await newProduct({ shelf })];
   await receive(a.id);
   await receive(b.id);
@@ -127,4 +131,67 @@ test("leaving a delivery that is not saved gives a warning", async ({ browser })
   await expect(page.getByLabel("How many")).toBeFocused();
   await page.getByRole("link", { name: "Stock history" }).click();
   await expect(page.getByRole("dialog")).toContainText("The delivery is not saved yet.");
+});
+
+// Bug: on slow internet a worker typed a number, saw the mistake and typed another one at once. The second number was
+// not saved, and the first one came back in the box.
+test("slow internet: a counted number that is corrected at once is the one that stays", async ({ browser }) => {
+  const shelf = `S${unique()}`;
+  const [a, b] = [await newProduct({ shelf }), await newProduct({ shelf })];
+  await receive(a.id);
+  await receive(b.id);
+  const page = await loginAs(browser, PHONES.stock);
+  await page.goto("/stock/counts");
+  await page.getByRole("button", { name: "Start a count" }).click();
+  await page.getByLabel("Shelf place").fill(shelf);
+  await page.getByRole("dialog").getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("heading", { name: new RegExp(shelf) })).toBeVisible();
+  await page.route("**/api/v1/stock/counts/*/lines", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1000));
+    await r.continue();
+  });
+  const box = (name: string) => page.getByLabel(`${name}: boxes`).filter({ visible: true });
+  await box(a.name).fill("5");
+  await box(a.name).press("Enter");
+  await box(a.name).fill("3");
+  await box(a.name).press("Enter");
+  await expect(box(b.name)).toBeFocused();
+  await expect(see(page, "1 of 2")).toBeVisible();
+  await page.waitForTimeout(1500); // the second number is on its way
+  await expect(box(a.name)).toHaveValue("3");
+  await page.reload();
+  await expect(box(a.name)).toHaveValue("3");
+});
+
+// Bug: "30 picked" on two pages, but only the products of the open page were taken out.
+test("expired products that are picked on two pages are all taken out", async ({ browser }) => {
+  const p = await newProduct();
+  await receive(p.id);
+  const { branchId } = await testDb.batch.findFirstOrThrow({ where: { productId: p.id } });
+  await testDb.batch.createMany({
+    data: Array.from({ length: 30 }, (_, i) => ({
+      productId: p.id,
+      branchId,
+      batchNo: `OLD${i}`,
+      expiry: new Date("2020-01-31"),
+      qty: 10,
+      cost: 1,
+    })),
+  });
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto("/stock/expiry");
+  await page.getByPlaceholder("Search by name or medicine").filter({ visible: true }).first().fill(p.name);
+  await expect(see(page, "Showing 1 to 25 of 30")).toBeVisible();
+  const all = page.getByRole("checkbox").filter({ visible: true }).first();
+  await all.check();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(see(page, "Showing 26 to 30 of 30")).toBeVisible();
+  await all.check();
+  await expect(page.getByText("30 picked")).toBeVisible();
+  await page.getByRole("button", { name: "Take out of the stock" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Take out" }).click();
+  await expect(page.getByText("Taken out of the stock.")).toBeVisible();
+  expect(await testDb.batch.count({ where: { productId: p.id, batchNo: { startsWith: "OLD" }, qty: { gt: 0 } } })).toBe(
+    0,
+  );
 });

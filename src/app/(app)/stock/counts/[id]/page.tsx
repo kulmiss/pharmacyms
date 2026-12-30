@@ -104,7 +104,7 @@ export default function CountPage() {
       wide: true,
       render: (l) =>
         open ? (
-          <CountBox key={`${l.id}|${l.counted}`} countId={id} line={l} onSaved={() => void t.mutate()} />
+          <CountBox key={l.id} countId={id} line={l} onSaved={() => void t.mutate()} />
         ) : l.counted === null ? (
           <span className="text-slate-500">Not counted</span>
         ) : (
@@ -290,21 +290,39 @@ export default function CountPage() {
 function CountBox({ countId, line, onSaved }: { countId: string; line: Line; onSaved: () => void }) {
   const toast = useToast();
   const units = line.product.units;
-  const start = line.counted === null ? {} : line.counted === 0 ? { 1: "0" } : toQtyText(line.counted, units);
-  const [q, setQ] = useState<QtyText>(start);
-  const [busy, setBusy] = useState(false);
+  const textOf = (n: number | null): QtyText => (n === null ? {} : n === 0 ? { 1: "0" } : toQtyText(n, units));
+  const [q, setQ] = useState(() => textOf(line.counted));
+  const me = useRef<HTMLSpanElement>(null);
+  // now = what is in the boxes. saved = what the server has. again = the worker left the boxes one more time while the
+  // last number was still on its way. Before, that new number was not saved, and the old one came back in the boxes.
+  const r = useRef({ now: q, saved: line.counted, busy: false, again: false }).current;
+  const type = (next: QtyText) => {
+    r.now = next;
+    setQ(next);
+  };
+  useEffect(() => {
+    // Someone else counted this line too. A person who is typing here is not disturbed.
+    if (r.busy || line.counted === r.saved || me.current?.contains(document.activeElement)) return;
+    r.saved = line.counted;
+    type(textOf(line.counted));
+  }, [line.counted]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
-    const counted = readQty(q, units);
-    if (counted === line.counted || busy) return;
+    const counted = readQty(r.now, units);
+    if (r.busy) return void (r.again = true);
+    if (counted === r.saved) return;
     if (Number.isNaN(counted)) return toast.error("Please type whole numbers.");
-    setBusy(true);
+    r.busy = true;
     try {
       await api(`/stock/counts/${countId}/lines`, { method: "PUT", body: { lineId: line.id, counted } });
+      r.saved = counted;
       onSaved();
     } catch (e) {
       toast.error(errorText(e));
-      setBusy(false);
     }
+    r.busy = false;
+    if (!r.again) return;
+    r.again = false;
+    void save();
   };
   // Enter goes to the next product. Leaving this one saves it.
   const next = (e: HTMLElement | null) => {
@@ -313,7 +331,6 @@ function CountBox({ countId, line, onSaved }: { countId: string; line: Line; onS
     if (after) after.focus();
     else void save();
   };
-  const me = useRef<HTMLSpanElement>(null);
   return (
     <span
       ref={me}
@@ -327,7 +344,7 @@ function CountBox({ countId, line, onSaved }: { countId: string; line: Line; onS
         label={fullName(line.product)}
         units={units}
         value={q}
-        onChange={setQ}
+        onChange={type}
         onEnter={() => next(me.current)}
       />
     </span>
