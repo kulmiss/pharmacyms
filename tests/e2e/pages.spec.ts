@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { NAV } from "../../src/components/nav";
 import { call, login, newWorker } from "../api/helpers";
+import { testDb } from "../api/db";
 import { test, expect } from "./fixtures";
 import { loginAs, noSideScroll, PHONES } from "./helpers";
 
@@ -141,4 +142,22 @@ test("slow internet: what is typed while a picture is on its way stays", async (
   await expect(page.getByText("Uploading...")).toHaveCount(0);
   await expect(slogan).toHaveValue("Typed while it uploads");
   await expect(page.locator("main").getByRole("button", { name: "Remove", exact: true })).toHaveCount(2);
+});
+
+// Bug: a role with only a part of the rights saw "You are not allowed" in the middle of a page that it may open.
+test("a worker who sees shifts but no sales; and one who has shifts but does not sell", async ({ browser }) => {
+  const w = await newWorker(["cashier"]);
+  const mine = await testDb.role.create({
+    data: { name: `Part ${w.phone}`, permissions: ["shifts.view", "shifts.do", "products.view"] },
+  });
+  await testDb.user.update({ where: { id: w.id }, data: { roles: { set: [{ id: mine.id }] } } });
+  const page = await loginAs(browser, w.phone, undefined, w.password);
+  const refused: string[] = [];
+  page.on("response", (r) => void (r.status() === 403 && refused.push(r.url())));
+  await page.goto("/shifts");
+  await page.locator("tbody tr").first().click();
+  await expect(page.getByText("Cash box", { exact: true })).toBeVisible();
+  await page.goto("/sell");
+  await expect(page.getByText("Nobody sells on this computer yet")).toBeVisible();
+  expect(refused).toEqual([]);
 });

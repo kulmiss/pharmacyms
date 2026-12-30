@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Monitor } from "lucide-react";
+import { useApp } from "@/components/app-context";
 import { useWorkBranch } from "@/components/branch-pick";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { errorText } from "@/lib/client";
@@ -9,6 +10,7 @@ import { setupComputer } from "../engine";
 
 /** The first sale on this computer. */
 export function SetupComputer() {
+  const { can } = useApp();
   const { branchId, box } = useWorkBranch(); // "" = the list of branches is not here yet (slow internet)
   const once = useFormKey();
   const [name, setName] = useState("");
@@ -25,6 +27,13 @@ export function SetupComputer() {
       setBusy(false);
     }
   };
+  if (!can("sales.sell"))
+    return (
+      <div className="card mx-auto mt-6 max-w-md p-6 text-center">
+        <h1 className="text-lg font-semibold">Nobody sells on this computer yet</h1>
+        <p className="mt-2 text-sm text-slate-500">Somebody who may sell must open this page here one time.</p>
+      </div>
+    );
   return (
     <form onSubmit={go} className="card mx-auto mt-6 max-w-md space-y-4 p-6">
       <div className="flex items-start gap-3">

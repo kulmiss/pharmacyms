@@ -96,7 +96,7 @@ export default function ShiftPage() {
           </div>
         </div>
       )}
-      <SalesTable id="shift-sales" filters={{ shiftId: s.id }} />
+      {(can("sales.view") || can("sales.sell")) && <SalesTable id="shift-sales" filters={{ shiftId: s.id }} />}
       {close && (
         <CloseWindow
           id={s.id}
