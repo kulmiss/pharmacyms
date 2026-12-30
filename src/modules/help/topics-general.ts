@@ -82,7 +82,7 @@ export const GENERAL_TOPICS: HelpTopic[] = [
           "Search: press the search box at the top, or press Ctrl and K together. Type the name of a page or a worker.",
           'Bell: shows your alerts. An alert is a short warning or news, like "low stock". Red means danger, yellow means warning, blue means news.',
           "Sun or moon button: change the screen to light or dark.",
-          "Home: the first page. it has a button for each page you can use.",
+          "Home: the first page. It has a button for each page you can use.",
           "Lists: your search and filters stay when you press Back. Press the page name in the menu to start with a clean list.",
         ],
       },
@@ -110,7 +110,7 @@ export const GENERAL_TOPICS: HelpTopic[] = [
       {
         tip: 'You do not see the button on Android? Open the menu of Chrome (3 dots) and press "Add to Home screen" or "Install app".',
       },
-      { warn: "It still needs the internet." },
+      { warn: "It still needs the internet. Only the page Sell also works without it." },
     ],
   },
   {

@@ -1,3 +1,5 @@
+import { execFileSync } from "child_process";
+import { readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
 import { HELP_TOPICS, topicsFor, topicsOfPage, topicText } from "@/modules/help/content";
 import { NAV } from "@/components/nav";
@@ -67,5 +69,23 @@ describe("Help guide", () => {
     expect(at("/")).toEqual([]);
     expect(at("nothing")).toEqual([]);
     expect(at("https://example.com/x")).toEqual([]);
+  });
+
+  it("every button that the help names is really in the system", () => {
+    const files = execFileSync("git", ["ls-files", "src"], { encoding: "utf8" }).split("\n");
+    const code = files
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes("modules/help/"))
+      .map((f) => readFileSync(f, "utf8"))
+      .join("\n")
+      .replace(/\s+/g, " ");
+    // Buttons of the phone itself, an example with numbers, and a word that has a name in it.
+    const others = ["Add to Home screen", "Add to Home Screen", "Install app", "Showing 1 to 25 of 754"];
+    const texts = (x: unknown): string[] =>
+      typeof x === "string" ? [x] : x && typeof x === "object" ? Object.values(x).flatMap(texts) : [];
+    const named = HELP_TOPICS.flatMap((t) => texts(t.blocks)).flatMap((x) =>
+      [...x.matchAll(/"([A-Z][^"{]+)"/g)].map((m) => m[1].replace(/ \.\.\.$/, "")),
+    );
+    expect(named.length).toBeGreaterThan(80);
+    expect(named.filter((n) => !others.includes(n) && !code.includes(n))).toEqual([]);
   });
 });
