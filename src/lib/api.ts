@@ -105,7 +105,8 @@ export function route<T>(opts: Opts, h: (c: Ctx) => Promise<T>): Handler<T> {
       // 40P01: two saves waited for each other, and the database stopped one of them.
       if (
         ["P2024", "P2028", "P2034"].includes((e as { code?: string })?.code ?? "") ||
-        (e as { meta?: { code?: string } })?.meta?.code === "40P01"
+        (e as { meta?: { code?: string } })?.meta?.code === "40P01" ||
+        /"40P01"/.test((e as Error)?.message ?? "")
       ) {
         console.error(e);
         status = 503;

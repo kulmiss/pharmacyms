@@ -17,7 +17,7 @@ import { workBranch } from "@/modules/stock/branch";
 import { lastCosts } from "@/modules/stock/deliveries";
 import { lockStock, moveStock, type Tx } from "@/modules/stock/move";
 import { dayOf, toDate } from "@/modules/stock/rules";
-import { newPriceFollows, type NewPrice } from "@/modules/stock/transfers";
+import { lockFollowers, newPriceFollows, type NewPrice } from "@/modules/stock/transfers";
 import { debtsOf, lockSupplier, newBillNo, settle, usableSupplier } from "./debts";
 import { openOrder } from "./order-book";
 import {
@@ -314,11 +314,14 @@ export async function correctBill(user: CurrentUser, id: string, data: z.output<
         if (roundTo(x.cost, 3) !== x.cost) fail(400, "A buying price has too many numbers after the dot.");
         return Number(l.cost) === x.cost ? [] : [{ ...l, now: x.cost }];
       });
+      const otherSupplier = d.supplierId !== data.supplierId;
+      const touched = otherSupplier ? d.lines : lines;
       await lockStock(
         tx,
         d.branchId,
-        lines.map((l) => l.productId),
+        touched.map((l) => l.productId),
       );
+      await lockFollowers(tx, [...new Set(touched.map((l) => l.batchId))]);
       for (const l of lines)
         await tx.deliveryLine.update({
           where: { id: l.id },
@@ -334,7 +337,6 @@ export async function correctBill(user: CurrentUser, id: string, data: z.output<
         await tx.batch.update({ where: { id: batchId }, data: { cost } });
         changed.set(batchId, { batchId, more: cost - Number(old.cost) });
       }
-      const otherSupplier = d.supplierId !== data.supplierId;
       if (otherSupplier) {
         await tx.batch.updateMany({
           where: { id: { in: d.lines.map((l) => l.batchId) } },

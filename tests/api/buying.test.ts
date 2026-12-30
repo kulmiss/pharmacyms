@@ -252,6 +252,67 @@ describe("a corrected buying price", () => {
     expect((await correct(90)).status).toBe(200);
     expect((await costs()).sort()).toEqual([0.9, 0.9, 1.2]);
   });
+  it("also when the other branch corrected the batch number after it came", async () => {
+    const garden = (await branch("Garden Road")).id;
+    const [s, p] = [await supplier(), await product()];
+    await receive([line(p)], { supplierId: s });
+    const from = await testDb.batch.findFirstOrThrow({ where: { productId: p } });
+    const items = [{ batchId: from.id, qty: 100 }];
+    await call(owner, "POST", "/transfers", { fromBranchId: main, toBranchId: garden, items });
+    const { transferId } = await testDb.transferLine.findFirstOrThrow({ where: { batchId: from.id } });
+    expect((await call(owner, "POST", `/transfers/${transferId}`, { do: "receive" })).status).toBe(200);
+    const there = await testDb.batch.findFirstOrThrow({ where: { productId: p, branchId: garden } });
+    const name = { batchNo: "B1-NEW", expiry: "2099-02-28" };
+    expect((await call(owner, "PATCH", `/stock/batches/${there.id}`, name)).status).toBe(200);
+    const l = await testDb.deliveryLine.findFirstOrThrow({ where: { productId: p } });
+    const lines = [{ id: l.id, cost: 90 }];
+    const bill = { supplierId: s, billNo: "", dueDate: null, lines };
+    expect((await call(owner, "PATCH", `/deliveries/${l.deliveryId}`, bill)).status).toBe(200);
+    expect(Number((await testDb.batch.findUniqueOrThrow({ where: { id: there.id } })).cost)).toBe(0.9);
+  });
+  it("while the other branch receives and sends the same products: nobody waits for ever", async () => {
+    const garden = (await branch("Garden Road")).id;
+    const s = await supplier();
+    const list: string[] = [];
+    for (let i = 0; i < 6; i++) list.push(await product());
+    await receive(
+      list.map((p) => line(p)),
+      { supplierId: s },
+    );
+    const mine = await testDb.batch.findMany({ where: { productId: { in: list } } });
+    const move = (batches: { id: string }[], fromBranchId: string, toBranchId: string) =>
+      call(owner, "POST", "/transfers", {
+        fromBranchId,
+        toBranchId,
+        items: batches.map((b) => ({ batchId: b.id, qty: 5 })),
+      });
+    const waiting = () =>
+      testDb.transfer.findMany({ where: { status: "SENT", lines: { some: { productId: { in: list } } } } });
+    const receiveAll = async () =>
+      (await waiting()).map((t) => call(owner, "POST", `/transfers/${t.id}`, { do: "receive" }));
+    await move(mine, main, garden);
+    await Promise.all(await receiveAll());
+    const there = await testDb.batch.findMany({ where: { productId: { in: list }, branchId: garden } });
+    const ls = await testDb.deliveryLine.findMany({ where: { productId: { in: list } } });
+    for (let round = 1; round <= 8; round++) {
+      const sent = await Promise.all([1, 2, 3].map((k) => move(k % 2 ? mine : [...mine].reverse(), main, garden)));
+      expect(sent.map((r) => r.status)).toEqual([200, 200, 200]);
+      const all = await Promise.all([
+        ...(await receiveAll()),
+        call(owner, "PATCH", `/deliveries/${ls[0].deliveryId}`, {
+          supplierId: s,
+          billNo: "",
+          dueDate: null,
+          lines: ls.map((l) => ({ id: l.id, cost: 60 + round })),
+        }),
+        move([...there].reverse(), garden, main),
+      ]);
+      expect(all.map((r) => r.status)).toEqual(all.map(() => 200));
+    }
+    await Promise.all(await receiveAll());
+    const costs = await testDb.batch.findMany({ where: { productId: { in: list } } });
+    expect([...new Set(costs.map((b) => Number(b.cost)))]).toEqual([0.68]);
+  });
 });
 
 describe("bills and payments", () => {

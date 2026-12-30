@@ -6,9 +6,8 @@ import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { roundTo } from "@/lib/money";
 import { many } from "@/lib/plural";
-import { sameText } from "@/lib/same-text";
 import { workBranch } from "./branch";
-import { findOrMakeBatch, lockStock, moveStock, type Move, type Tx } from "./move";
+import { findOrMakeBatch, lockBatches, lockStock, moveStock, type Move, type Tx } from "./move";
 import { dayOf, MAX_QTY, wholeNumber } from "./rules";
 
 export const NewTransfer = z.object({
@@ -195,6 +194,27 @@ export async function cancelTransfer(user: CurrentUser, id: string, note: string
   });
 }
 
+/**
+ * Call it before newPriceFollows, and before any batch changes. Takes all transfers of these batches, then all batches
+ * that are the same (also in the other branches). Nobody who receives, stops, sells or counts them can block us half way.
+ */
+export async function lockFollowers(tx: Tx, batchIds: string[]) {
+  if (!batchIds.length) return;
+  await tx.$queryRaw`
+    SELECT 1 AS ok FROM "Transfer" WHERE status <> 'CANCELLED' AND id IN (
+      SELECT l."transferId" FROM "TransferLine" l JOIN "Batch" b ON b."productId" = l."productId"
+        AND lower(b."batchNo") = lower(l."batchNo") AND b.expiry IS NOT DISTINCT FROM l.expiry
+      WHERE b.id = ANY(${batchIds})) ORDER BY id FOR UPDATE`;
+  const same = await tx.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT x.id FROM "Batch" x JOIN "Batch" b ON b."productId" = x."productId"
+      AND lower(b."batchNo") = lower(x."batchNo") AND b.expiry IS NOT DISTINCT FROM x.expiry
+    WHERE b.id = ANY(${batchIds})`;
+  await lockBatches(
+    tx,
+    same.map((b) => b.id),
+  );
+}
+
 export type NewPrice = {
   batchId: string;
   /** How much one smallest unit costs more now. Below 0 = less. */
@@ -224,15 +244,16 @@ export async function newPriceFollows(
       if (t.status === "SENT")
         await tx.transferLine.update({ where: { id: l.id }, data: { cost: roundTo(Number(l.cost) + c.more, 6) } });
       if (t.status !== "RECEIVED" || !l.receivedQty) continue;
-      const there = await tx.batch.findFirst({
-        where: {
-          branchId: t.toBranchId,
-          productId: l.productId,
-          moves: { some: { kind: "ARRIVE", refId: l.transferId, qty: l.receivedQty } },
-          batchNo: sameText(l.batchNo),
-          expiry: l.expiry,
-        },
+      const came = { kind: "ARRIVE", refId: l.transferId, qty: l.receivedQty };
+      const arrived = await tx.batch.findMany({
+        where: { branchId: t.toBranchId, productId: l.productId, moves: { some: came } },
+        take: 50,
       });
+      // The number or the date of the batch can be corrected there later. Then it is the only one that came.
+      const there =
+        arrived.find(
+          (b) => b.batchNo.toLowerCase() === l.batchNo.toLowerCase() && dayOf(b.expiry) === dayOf(l.expiry),
+        ) ?? (arrived.length === 1 ? arrived[0] : null);
       if (!there || seen.has(there.id)) continue;
       seen.add(there.id);
       // The batch there can also have products from other deliveries. Then the price is the middle of them.

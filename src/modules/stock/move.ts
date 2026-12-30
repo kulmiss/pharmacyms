@@ -31,6 +31,14 @@ export async function lockStock(tx: Tx, branchId: string, productIds: string[]) 
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock|${branchId}`}), ${n}::int)`;
 }
 
+/**
+ * A corrected buying price also changes batches in other branches (see newPriceFollows), without the lock of the stock
+ * there. So everybody takes the batches in the same order: else a sale and the correction waited for each other for ever.
+ */
+export async function lockBatches(tx: Tx, ids: string[]) {
+  if (ids.length > 1) await tx.$queryRaw`SELECT 1 AS ok FROM "Batch" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+}
+
 export type Move = { batchId: string; productId: string; qty: number; cost: Prisma.Decimal | number };
 
 /**
@@ -45,6 +53,7 @@ export async function moveStock(
   const list = moves.filter((m) => m.qty);
   if (!list.length) return;
   const products = [...new Set(list.map((m) => m.productId))];
+  await lockBatches(tx, [...new Set(list.map((m) => m.batchId))]);
   const sums = await tx.batch.groupBy({
     by: ["productId"],
     where: { branchId: o.branchId, productId: { in: products } },
