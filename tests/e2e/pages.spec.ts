@@ -82,7 +82,14 @@ test("a very long name without a space does not make a page wider than the scree
     supplierId: supplier.data.supplier.id,
     billNo: long("B", 40),
     lines: [
-      { productId: product.data.product.id, unitSize: 1, qty: 1, cost: 5, batchNo: long("B", 40), expiry: "2099-01-31" },
+      {
+        productId: product.data.product.id,
+        unitSize: 1,
+        qty: 1,
+        cost: 5,
+        batchNo: long("B", 40),
+        expiry: "2099-01-31",
+      },
     ],
   });
   expect(delivery.status, JSON.stringify(delivery.data)).toBeLessThan(300);
