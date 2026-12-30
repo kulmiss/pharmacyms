@@ -317,6 +317,8 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
     openWindow(view.needsManager ? "discount-pay" : "pay");
   }, [cart.lines.length, stop, view.needsManager, toast, openWindow]);
 
+  // The owner turned "Hold a sale" off: a sale that is on hold already can still be opened.
+  const showHeld = s.hold || held.length > 0;
   // Fast keys. While a window is open, the keys belong to the window.
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -324,7 +326,7 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
       const some = !!sellState().cart.lines.length;
       const go: Record<string, () => void> = {
         F2: () => document.querySelector<HTMLInputElement>("[data-qty]")?.focus(),
-        F4: () => (some ? s.hold && openWindow("hold") : s.hold && openWindow("held")),
+        F4: () => (some ? s.hold && openWindow("hold") : showHeld && openWindow("held")),
         F8: () => some && s.discounts && openWindow("discount"),
         F9: pay,
       };
@@ -340,7 +342,7 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [keys, pay, openWindow, s.hold, s.discounts]);
+  }, [keys, pay, openWindow, showHeld, s.hold, s.discounts]);
   useEffect(focus, [focus]);
 
   const scan = (code: string) => {
@@ -393,7 +395,7 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
   return (
     <div data-own-bar={empty ? undefined : true}>
       <CounterBar start={start} shift={shift}>
-        {s.hold && (
+        {showHeld && (
           <Button size="sm" variant="secondary" icon={<Pause className="h-4 w-4" />} onClick={() => openWindow("held")}>
             On hold{held.length ? ` (${held.length})` : ""}
           </Button>

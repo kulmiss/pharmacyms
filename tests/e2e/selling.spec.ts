@@ -399,6 +399,27 @@ test("the owner turns a product off while the customer pays", async ({ browser }
   await expect(page.getByTestId("cart-line")).toHaveCount(0);
 });
 
+test("hold is turned off while a sale is on hold: it can still be opened", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await counter(browser);
+  await add(page, p.name);
+  await page.keyboard.press("F4");
+  await page.getByRole("dialog").getByRole("button", { name: "Hold", exact: true }).click();
+  await expect(page.getByTestId("cart-line")).toHaveCount(0);
+  await page.route("**/api/v1/sell/start", async (r) => {
+    const res = await r.fetch();
+    const data = await res.json();
+    data.start.settings.hold = false;
+    await r.fulfill({ response: res, json: data });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "On hold (1)" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Open/ }).first().click();
+  await expect(page.getByTestId("cart-line").filter({ hasText: p.name })).toBeVisible();
+  await expect(page.getByRole("button", { name: /On hold/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Hold", exact: true })).toHaveCount(0);
+});
+
 test("a branch that is turned off: the selling page says it", async ({ browser }) => {
   const page = await counter(browser);
   // The answer of the server for a closed branch. The real branch stays open: the other tests sell in it.
