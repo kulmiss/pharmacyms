@@ -440,3 +440,29 @@ test("numbers of an Arabic keyboard", async ({ browser }) => {
   await paid(page);
   await page.goto("/");
 });
+
+// Bug: the cashier scanned the first product before the shift was open. The shift opened with 9,012,345,678,901 in the
+// cash box, and nobody can change that later.
+test("a scan is not the money in the cash box", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await loginAs(browser, PHONES.cashier);
+  await page.goto("/sell");
+  await page.getByRole("button", { name: "Start" }).click();
+  const box = page.getByLabel(/Money in the cash box now/);
+  await expect(box).toBeFocused();
+  await page.keyboard.type(p.barcode);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("This is a barcode, not money.")).toBeVisible();
+  await expect(box).toHaveValue("");
+  await box.fill("100");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("find")).toBeVisible();
+  await page.getByRole("button", { name: "Close the shift" }).click();
+  const all = page.getByRole("dialog").getByLabel(/Count all the money/);
+  await all.fill(p.barcode);
+  await page.getByRole("dialog").getByRole("button", { name: "Close the shift" }).click();
+  await expect(page.getByRole("dialog")).toContainText("This is a barcode, not money.");
+  await all.fill("100");
+  await page.getByRole("dialog").getByRole("button", { name: "Close the shift" }).click();
+  await expect(page.getByText("The cash is right")).toBeVisible();
+});

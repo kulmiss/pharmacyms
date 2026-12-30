@@ -3,12 +3,16 @@ import { useState } from "react";
 import { Alert, Button, Field, Input, Modal, Textarea, clsx } from "@/components/ui";
 import { errorText } from "@/lib/client";
 import { BAD_NUMBER, formatMoney, typedNumber } from "@/lib/money";
+import { isCode } from "../cart";
 import { closeRead, closeShiftHere, openShiftHere, useSell, type LocalShift, type Start } from "../engine";
+
+const SCANNED = "This is a barcode, not money. Please count the money in the cash box and type it.";
 
 export function OpenShift({ start }: { start: Start }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { index } = useSell();
   if (!start.worker.shifts)
     return (
       <div className="card mx-auto mt-6 max-w-md p-6 text-center">
@@ -18,6 +22,10 @@ export function OpenShift({ start }: { start: Start }) {
     );
   const open = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCode(index.byBarcode, text)) {
+      setText("");
+      return setError(SCANNED);
+    }
     const n = typedNumber(text, start.settings.money.decimals) ?? 0;
     if (!Number.isFinite(n) || n < 0) return setError(BAD_NUMBER);
     setBusy(true);
@@ -68,7 +76,12 @@ export function CloseShift({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { index } = useSell();
   const close = async () => {
+    if (isCode(index.byBarcode, text)) {
+      setText("");
+      return setError(SCANNED);
+    }
     const n = typedNumber(text, start.settings.money.decimals);
     if (n === null) return setError("Please count the money in the cash box and type it.");
     if (!Number.isFinite(n) || n < 0) return setError(BAD_NUMBER);

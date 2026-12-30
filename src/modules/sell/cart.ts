@@ -186,6 +186,9 @@ export type PayPlan = {
   change: number;
   problem: string | null;
 };
+/** A product was scanned into a box for the money in the cash box. Nobody has a cash box with 12 numbers. */
+export const isCode = (known: { has(code: string): boolean }, text: string) =>
+  known.has(text.trim()) || /^\d{12,}$/.test(text.trim());
 export const SCANNED = "This is a barcode, not money. Please type how much the customer gives.";
 /** Mobile money and bank have their own numbers. Cash always takes the rest, so the sum is always right. */
 export function payPlan(total: number, places: PlacePay[], givenText: string, decimals: number): PayPlan {
