@@ -86,7 +86,7 @@ export function useAddress<T extends string>(key: string, start: T, allowed?: re
 }
 
 /** A search box that is kept in the address. "text" = what is typed now, "ready" = the same, a moment after the last key. */
-export function useAddressSearch(key = "q", wait = 250, onReady?: () => void) {
+export function useAddressSearch(key = "q", wait = 250, onReady?: () => void, pageKey = "page") {
   const [ready, setReady, outside] = useAddress(key, "");
   const [text, setText] = useState(ready);
   useEffect(() => {
@@ -105,7 +105,7 @@ export function useAddressSearch(key = "q", wait = 250, onReady?: () => void) {
       setAddress((query) => {
         if (text) query.set(key, text);
         else query.delete(key);
-        if (onReady) query.delete("page"); // a new search starts at page 1
+        if (onReady) query.delete(pageKey); // a new search starts at page 1
       });
     };
     document.addEventListener("click", before, true);
@@ -120,7 +120,7 @@ export function useAddressSearch(key = "q", wait = 250, onReady?: () => void) {
 }
 
 /** The page number of a list, kept in the address. */
-export function useAddressPage() {
-  const [page, setPage] = useAddress("page", "1");
+export function useAddressPage(key = "page") {
+  const [page, setPage] = useAddress(key, "1");
   return [Math.max(1, Math.floor(Number(page)) || 1), (n: number) => setPage(String(n))] as const;
 }

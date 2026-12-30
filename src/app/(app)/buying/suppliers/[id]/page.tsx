@@ -6,7 +6,7 @@ import useSWR from "swr";
 import { Banknote, ChevronLeft, Pencil, Power } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { Badge, Button, Empty, LinkButton, PageHeader, Skeleton, Stat, Tabs, useToast } from "@/components/ui";
-import { useAddress } from "@/lib/address";
+import { setAddress, useAddress } from "@/lib/address";
 import type { ApiData } from "@/lib/api-types";
 import { api, errorText, fetcher } from "@/lib/client";
 import { many } from "@/lib/plural";
@@ -120,7 +120,15 @@ export default function SupplierPage() {
       )}
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="min-w-0 max-w-full">
-          <Tabs value={tab} onChange={setTab} tabs={tabs} />
+          <Tabs
+            value={tab}
+            onChange={(t) => {
+              // Each list starts at its first page, without the search words of the list before.
+              setAddress((query) => ["page", "q", "sort", "order"].forEach((k) => query.delete(k)));
+              setTab(t);
+            }}
+            tabs={tabs}
+          />
         </div>
         {tab === "bills" && (
           <Button size="sm" variant="secondary" onClick={() => setOpen("old")}>

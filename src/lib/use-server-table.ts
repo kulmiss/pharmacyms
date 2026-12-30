@@ -12,14 +12,17 @@ export function useServerTable<T extends { total?: number }>(
   id: string,
   path: string,
   filters: Record<string, string> = {},
+  /** More than one list on the page: this one has its own page, search and sort in the address. */
+  own = false,
 ) {
+  const key = (name: string) => (own ? `${name}-${id}` : name);
   const table = useTableState(id);
-  const [page, setPage] = useAddressPage();
-  const [sortKey, setSortKey] = useAddress("sort", "");
-  const [order, setOrder] = useAddress("order", "asc", ["asc", "desc"]);
+  const [page, setPage] = useAddressPage(key("page"));
+  const [sortKey, setSortKey] = useAddress(key("sort"), "");
+  const [order, setOrder] = useAddress(key("order"), "asc", ["asc", "desc"]);
   const sort: SortState = sortKey ? { key: sortKey, dir: order } : null;
   // Wait a little while the person types. Go back to page 1 only when the words really change.
-  const search = useAddressSearch("q", 250, () => setPage(1));
+  const search = useAddressSearch(key("q"), 250, () => setPage(1), key("page"));
   // A new filter starts again at page 1.
   const filterKey = JSON.stringify(filters);
   const lastFilter = useRef(filterKey);

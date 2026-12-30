@@ -13,10 +13,12 @@ type Change = ApiData<typeof PricesGet>["changes"][number];
 /** Who changed which price, when, the old and the new one. For one product, or for all. */
 export function PriceHistory({ productId, filters }: { productId?: string; filters?: Record<string, string> }) {
   const { cash, when } = useApp();
-  const t = useServerTable<ApiData<typeof PricesGet>>("prices", "/products/prices", {
-    ...filters,
-    ...(productId ? { productId } : {}),
-  });
+  const t = useServerTable<ApiData<typeof PricesGet>>(
+    "prices",
+    "/products/prices",
+    { ...filters, ...(productId ? { productId } : {}) },
+    !!productId,
+  );
   const price = (n: number | null) => (n === null ? "no price" : cash(n));
   const columns: Column<Change>[] = [
     { key: "at", label: "When", mobile: "sub", render: (c) => when(c.at) },

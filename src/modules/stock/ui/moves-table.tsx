@@ -16,10 +16,12 @@ type Move = ApiData<typeof MovesGet>["moves"][number];
 export function MovesTable({ productId, filters }: { productId?: string; filters?: Record<string, string> }) {
   const { user, when } = useApp();
   const { nameOf } = useBranches();
-  const t = useServerTable<ApiData<typeof MovesGet>>("stock-moves", "/stock/moves", {
-    ...filters,
-    ...(productId ? { productId } : {}),
-  });
+  const t = useServerTable<ApiData<typeof MovesGet>>(
+    "stock-moves",
+    "/stock/moves",
+    { ...filters, ...(productId ? { productId } : {}) },
+    !!productId,
+  );
   const columns: Column<Move>[] = [
     { key: "at", label: "When", mobile: "sub", render: (m) => <span className="whitespace-nowrap">{when(m.at)}</span> },
     ...(productId

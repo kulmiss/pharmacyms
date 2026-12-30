@@ -242,3 +242,32 @@ test("the page of a product shows the stock of a branch that is turned off", asy
   await expect(box.getByRole("button", { name: "Take out" })).toHaveCount(0);
   await testDb.batch.updateMany({ where: { branchId: old.id }, data: { qty: 0 } });
 });
+
+// Bug: the two lists on this page had one page number together. Next in the price history also moved the other list,
+// that one had no page 2, and both went back: nobody could see older prices.
+test("the page of a product: each list has its own pages", async ({ browser }) => {
+  const p = await newProduct();
+  await receive(p.id);
+  await testDb.priceChange.createMany({
+    data: Array.from({ length: 30 }, (_, i) => ({
+      productId: p.id,
+      unitName: "box",
+      oldPrice: 100 + i,
+      newPrice: 101 + i,
+      userId: "test",
+      userName: "Test",
+      at: new Date(Date.now() - (60 + i) * 60_000),
+    })),
+  });
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto(`/products/${p.id}`);
+  await page.getByRole("tab", { name: "History" }).click();
+  await expect(page.getByText("Showing 1 to 1 of 1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText(/^Showing 26 to 3\d of 3\d$/)).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(page.getByText(/^Showing 26 to 3\d of 3\d$/)).toBeVisible();
+  await expect(page.getByText("Showing 1 to 1 of 1", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/^Showing 26 to 3\d of 3\d$/)).toBeVisible();
+});

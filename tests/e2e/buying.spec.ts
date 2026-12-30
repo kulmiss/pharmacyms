@@ -296,3 +296,18 @@ test("an order with 700 products from What to buy", async ({ browser }) => {
     await testDb.product.updateMany({ where: { name: { startsWith: tag } }, data: { active: false } });
   }
 });
+
+// Bug: page 2 and the search words of the bills were still on when somebody opened the payments of the supplier.
+test("the lists of a supplier start fresh in each tab", async ({ browser }) => {
+  const s = await testDb.supplier.create({ data: { name: `Tabs ${Date.now()}` } });
+  const page = await loginAs(browser, PHONES.owner);
+  await page.goto(`/buying/suppliers/${s.id}`);
+  await page.getByPlaceholder("Search by bill number").fill("nothing-like-this");
+  await expect(page).toHaveURL(/q=nothing/);
+  await page.getByRole("tab", { name: "Payments" }).click();
+  await expect(page).toHaveURL(/tab=payments/);
+  await expect(page).not.toHaveURL(/q=nothing/);
+  await page.waitForTimeout(500);
+  await page.getByRole("tab", { name: "Bills" }).click();
+  await expect(page.getByPlaceholder("Search by bill number")).toHaveValue("");
+});
