@@ -6,6 +6,7 @@ import { useLeaveGuard } from "@/components/leave-guard";
 import { Button, Field, Input, Select, Textarea, useToast } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { api, errorText, newKey } from "@/lib/client";
+import { cursorTo } from "@/lib/cursor";
 import { BAD_NUMBER, roundTo, typedNumber } from "@/lib/money";
 import { unitCount, type Unit } from "@/lib/units";
 import { useFormKey } from "@/lib/use-form-key";
@@ -62,11 +63,10 @@ export function OrderForm({
   );
   const set = (key: string, patch: Partial<OrderLine>) =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const toLine = (key: string) =>
-    setTimeout(() => document.querySelector<HTMLInputElement>(`[data-line="${key}"] [data-field=qty]`)?.focus(), 50);
+  const toLine = (key: string) => cursorTo(`[data-line="${key}"] [data-field=qty]`);
   const add = async (p: Product) => {
     const there = lines.find((l) => l.product.id === p.id);
-    if (there) return void toLine(there.key); // one line for each product
+    if (there) return toLine(there.key); // one line for each product
     const line = orderLine(p);
     setLines((all) => [...all, line]);
     toLine(line.key);

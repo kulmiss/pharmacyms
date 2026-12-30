@@ -15,6 +15,30 @@ async function newProduct() {
   return { id: r.data.product.id as string, name };
 }
 
+test("a fast person: the cursor does not jump back from the price to the number", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await loginAs(browser, PHONES.owner);
+  for (const url of ["/buying/orders/new", "/stock/receive"]) {
+    await page.goto(url);
+    await scan(page, p.name);
+    // At the first moment that the price box is there, before the page moves the cursor.
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const look = () => {
+            const box = document.querySelector<HTMLInputElement>("[data-field=cost]");
+            if (!box) return void requestAnimationFrame(look);
+            box.focus();
+            done();
+          };
+          look();
+        }),
+    );
+    await page.waitForTimeout(200);
+    await expect(page.locator("[data-field=cost]")).toBeFocused();
+  }
+});
+
 test("order, receive a part, check the bill, pay it, give some back @phone", async ({ browser, contextOptions }) => {
   test.slow();
   const p = await newProduct();

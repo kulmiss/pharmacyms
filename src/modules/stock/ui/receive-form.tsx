@@ -6,6 +6,7 @@ import { useLeaveGuard } from "@/components/leave-guard";
 import { Alert, Button, Checkbox, Field, Input, Select, Textarea, useToast } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { readExpiry } from "@/lib/batches";
+import { cursorTo } from "@/lib/cursor";
 import { api, errorText, newKey } from "@/lib/client";
 import { BAD_NUMBER, roundTo, typedNumber } from "@/lib/money";
 import { unitCount, type Unit } from "@/lib/units";
@@ -74,10 +75,7 @@ export function ReceiveForm({
     const line = newLine(p);
     setLines((all) => [...all, line]);
     // The cursor goes to the number of the new line.
-    setTimeout(
-      () => document.querySelector<HTMLInputElement>(`[data-line="${line.key}"] [data-field=qty]`)?.focus(),
-      50,
-    );
+    cursorTo(`[data-line="${line.key}"] [data-field=qty]`);
     if (!seeCost) return;
     try {
       const r = await api<ApiData<typeof ProductStock>>(`/stock/product/${p.id}?branchId=${branchId}`);
