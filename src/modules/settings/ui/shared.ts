@@ -51,4 +51,8 @@ export function useSave(s: Settings["settings"], onSaved: () => void) {
 
 // An empty box is sent as "nothing" (null), so the server asks for a number. Before, Number("") made it 0:
 // an empty "Auto logout" box quietly turned auto logout off.
-export const numberOrEmpty = (v: number | string) => (String(v).trim() === "" ? null : Number(v));
+// Letters stay letters: NaN would arrive as "nothing" too, and "nothing" is a good answer in some boxes.
+export const numberOrEmpty = (v: number | string) => {
+  const n = String(v).trim() === "" ? null : Number(v);
+  return Number.isNaN(n) ? v : n;
+};

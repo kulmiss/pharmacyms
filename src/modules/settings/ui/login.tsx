@@ -25,9 +25,7 @@ export function LoginSafety({ s, onSaved }: { s: Settings["settings"]; onSaved: 
         >
           <Input
             data-field="wrongPasswords"
-            type="number"
-            min={R.wrongPasswords.min}
-            max={R.wrongPasswords.max}
+            inputMode="numeric"
             disabled={!can}
             value={f.wrongPasswords}
             onChange={(e) => setF({ ...f, wrongPasswords: e.target.value })}
@@ -39,9 +37,7 @@ export function LoginSafety({ s, onSaved }: { s: Settings["settings"]; onSaved: 
         >
           <Input
             data-field="lockMinutes"
-            type="number"
-            min={R.lockMinutes.min}
-            max={R.lockMinutes.max}
+            inputMode="numeric"
             disabled={!can}
             value={f.lockMinutes}
             onChange={(e) => setF({ ...f, lockMinutes: e.target.value })}

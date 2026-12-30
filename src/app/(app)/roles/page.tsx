@@ -22,6 +22,7 @@ import {
 import type { ApiData } from "@/lib/api-types";
 import type { GET as RolesGet } from "@/app/api/v1/roles/route";
 import { many } from "@/lib/plural";
+import { numberOrEmpty } from "@/modules/settings/ui/shared";
 
 type Roles = ApiData<typeof RolesGet>;
 /** A role from the list, or a new role (only the ticked permissions are known). */
@@ -132,7 +133,7 @@ function RoleEditor({
       const toBody = (x: typeof f) => ({
         ...x,
         permissions: [...x.permissions].sort(),
-        maxDiscount: x.maxDiscount.trim() === "" ? null : Number(x.maxDiscount),
+        maxDiscount: numberOrEmpty(x.maxDiscount),
       });
       if (role.id) await api(`/roles/${role.id}`, { method: "PATCH", body: onlyChanged(toBody(f), toBody(start)) });
       else await api("/roles", { body: toBody(f) });
@@ -217,9 +218,7 @@ function RoleEditor({
         >
           <Input
             data-field="maxDiscount"
-            type="number"
-            min={0}
-            max={100}
+            inputMode="numeric"
             value={role.isSuperAdmin ? "100" : f.maxDiscount}
             disabled={locked}
             onChange={(e) => setF({ ...f, maxDiscount: e.target.value })}

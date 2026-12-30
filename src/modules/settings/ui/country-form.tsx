@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { Field, Input, Select } from "@/components/ui";
 import { KNOWN_COUNTRIES } from "@/lib/countries";
 import { currencyDecimals, formatMoney } from "@/lib/money";
+import { numberOrEmpty } from "./shared";
 import type { Settings } from "@/lib/settings";
 
 export type CountryBoxes = {
@@ -27,15 +28,14 @@ export const toBoxes = (p: Settings["pharmacy"]): CountryBoxes => ({
   phoneLengthMax: p.phoneLengthMax ? String(p.phoneLengthMax) : "",
 });
 
-const number = (v: string) => (v.trim() === "" ? null : Number(v));
 export const fromBoxes = (b: CountryBoxes) => ({
   country: b.country,
   currency: b.currency.trim().toUpperCase(),
-  decimals: number(b.decimals),
+  decimals: numberOrEmpty(b.decimals),
   timeZone: b.timeZone,
   phoneCode: b.phoneCode.trim(),
-  phoneLength: number(b.phoneLength),
-  phoneLengthMax: number(b.phoneLengthMax),
+  phoneLength: numberOrEmpty(b.phoneLength),
+  phoneLengthMax: numberOrEmpty(b.phoneLengthMax),
 });
 
 export function CountryForm({ value: f, onChange }: { value: CountryBoxes; onChange: (v: CountryBoxes) => void }) {
@@ -117,21 +117,12 @@ export function CountryForm({ value: f, onChange }: { value: CountryBoxes; onCha
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Numbers in a phone" hint="After the phone code.">
-          <Input
-            data-field="phoneLength"
-            type="number"
-            min={4}
-            max={14}
-            value={f.phoneLength}
-            onChange={set("phoneLength")}
-          />
+          <Input data-field="phoneLength" inputMode="numeric" value={f.phoneLength} onChange={set("phoneLength")} />
         </Field>
         <Field label="At most" hint="Empty = always the same.">
           <Input
             data-field="phoneLengthMax"
-            type="number"
-            min={4}
-            max={14}
+            inputMode="numeric"
             value={f.phoneLengthMax}
             onChange={set("phoneLengthMax")}
           />

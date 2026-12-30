@@ -164,12 +164,12 @@ export const SettingsSchema = z.object({
   loginLimits: z
     .object({
       wrongPasswords: z
-        .number()
+        .number({ error: "Wrong passwords: please type a number." })
         .int("Please type a whole number.")
         .min(R.wrongPasswords.min, `Wrong passwords: ${R.wrongPasswords.min} or more.`)
         .max(R.wrongPasswords.max, `Wrong passwords: ${R.wrongPasswords.max} or less.`),
       lockMinutes: z
-        .number()
+        .number({ error: "Wait time: please type a number." })
         .int("Please type a whole number.")
         .min(R.lockMinutes.min, `Wait time: ${R.lockMinutes.min} minutes or more.`)
         .max(R.lockMinutes.max, `Wait time: ${R.lockMinutes.max} minutes (1 day) or less.`),

@@ -195,7 +195,12 @@ export function Selling({ s, onSaved }: Props) {
   const { busy, save } = useSave(s, onSaved);
   const box = (key: "returnDays" | "offlineDays" | "bigDiscount" | "manyReturns", label: string, hint: string) => (
     <Field label={label} hint={hint}>
-      <Input data-field={key} type="number" value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} />
+      <Input
+        data-field={key}
+        inputMode="numeric"
+        value={f[key]}
+        onChange={(e) => setF({ ...f, [key]: e.target.value })}
+      />
     </Field>
   );
   return (
@@ -219,7 +224,7 @@ export function Selling({ s, onSaved }: Props) {
             <Input
               key={i}
               data-field="expiryDays"
-              type="number"
+              inputMode="numeric"
               aria-label={`Days, number ${i + 1}`}
               value={d}
               onChange={(e) => setF({ ...f, days: f.days.map((x, n) => (n === i ? e.target.value : x)) })}

@@ -189,6 +189,22 @@ test("two people change the settings at the same time: both changes stay", async
   }
 });
 
+// Bug: a box for numbers was of the kind that the mouse wheel changes. Scrolling to "Save" made 27 days out of 30.
+test("settings: the mouse wheel does not change a number", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.superAdmin);
+  await page.setViewportSize({ width: 1366, height: 600 });
+  await page.goto("/settings?tab=selling");
+  const box = page.getByLabel("Days to bring medicine back");
+  await box.fill("30");
+  await box.hover();
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(300);
+  await expect(box).toHaveValue("30");
+  await box.fill("3o"); // a letter: the server says it, and nothing is saved
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Days to bring medicine back: please type a number.")).toBeVisible();
+});
+
 // Bug: the picked line stayed when another text had just as many answers, so Enter opened a wrong product.
 test("quick search: another text starts at the first answer again", async ({ browser }) => {
   const owner = await login(PHONES.owner);

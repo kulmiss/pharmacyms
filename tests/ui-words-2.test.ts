@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
 import { changedLines } from "../src/lib/activity-values";
 import { ACTION, ACTION_GROUPS, activityText } from "../src/lib/activity-names";
+import { fromBoxes } from "../src/modules/settings/ui/country-form";
 import { formatDayKey } from "../src/lib/dates";
 
 describe("easy words (UI and UX fixes, second round)", () => {
@@ -54,4 +55,15 @@ it("no text says a number with a word for many, when the number can be 1", () =>
         .map((l) => `${f}: ${l.trim()}`),
     );
   expect(found).toEqual([]);
+});
+
+// Bug: the mouse wheel changes a box of this kind, and a wrong text in it arrives as "empty".
+it("boxes for numbers are inputMode, not type=number", () => {
+  const found = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(
+    (f) => f.endsWith(".tsx") && readFileSync(`src/${f}`, "utf8").includes('type="number"'),
+  );
+  expect(found).toEqual([]);
+  const boxes = { country: "KE", currency: "KES", decimals: "2", timeZone: "UTC", phoneCode: "+254" };
+  expect(fromBoxes({ ...boxes, phoneLength: "9", phoneLengthMax: "" }).phoneLengthMax).toBe(null);
+  expect(fromBoxes({ ...boxes, phoneLength: "9", phoneLengthMax: "1o" }).phoneLengthMax).toBe("1o"); // the server says no
 });

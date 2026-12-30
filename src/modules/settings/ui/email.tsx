@@ -4,6 +4,7 @@ import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { Eye, EyeOff } from "lucide-react";
 import { api, errorText, fetcher } from "@/lib/client";
+import { numberOrEmpty } from "./shared";
 import { useApp } from "@/components/app-context";
 import {
   Alert,
@@ -90,7 +91,7 @@ function EmailForm({ d, onSaved }: { d: Data; onSaved: (now: Data) => void }) {
     run("save", "Saved.", () =>
       api<Data>("/settings/email", {
         method: "PUT",
-        body: { ...f, port: f.port.trim() === "" ? null : Number(f.port) },
+        body: { ...f, port: numberOrEmpty(f.port) },
       }),
     );
   return (
@@ -150,7 +151,7 @@ function EmailForm({ d, onSaved }: { d: Data; onSaved: (now: Data) => void }) {
           <Field label="Port" hint="465 or 587">
             <Input
               data-field="port"
-              type="number"
+              inputMode="numeric"
               value={f.port}
               onChange={(e) => setF({ ...f, port: e.target.value })}
             />

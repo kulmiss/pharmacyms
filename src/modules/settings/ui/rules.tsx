@@ -31,7 +31,7 @@ export function Rules({ s, info, onSaved }: { s: Settings["settings"]; info: Set
         <Field label="Auto logout after (minutes)" hint="If nobody uses the system. 0 = never.">
           <Input
             data-field="idleLogoutMinutes"
-            type="number"
+            inputMode="numeric"
             value={f.idleLogoutMinutes}
             onChange={(e) => setF({ ...f, idleLogoutMinutes: e.target.value })}
           />
