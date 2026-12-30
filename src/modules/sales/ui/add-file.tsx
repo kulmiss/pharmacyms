@@ -4,7 +4,7 @@ import { useSWRConfig } from "swr";
 import { FileUp } from "lucide-react";
 import { Alert, Button, Modal, useToast } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
-import { errorText, sendFile } from "@/lib/client";
+import { errorText, readFile, sendFile } from "@/lib/client";
 import { MAX_SALES_FILE } from "@/lib/file-limits";
 import type { POST as ImportPost } from "@/app/api/v1/sell/import/route";
 
@@ -17,10 +17,11 @@ export function AddSalesFile() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Part | null>(null);
-  const go = async (file: File | undefined) => {
-    if (!file) return;
+  const go = async (picked: File | undefined) => {
+    if (!picked) return;
     setBusy(true);
     try {
+      const file = await readFile(picked, MAX_SALES_FILE);
       let all = null as Part | null;
       // A big file goes in parts. Each part starts where the last one stopped.
       for (let from: number | null = 0; from !== null;) {

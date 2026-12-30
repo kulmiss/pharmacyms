@@ -11,40 +11,60 @@ import { formatStock } from "@/lib/units";
 type Cell = string | number | null | undefined;
 type Column = { label: string; width: number; money?: boolean };
 const PAGE = 500;
+/** Excel has 1,048,576 lines on one page. With one more, it says that the file is damaged. The rest goes on page 2. */
+const SHEET = 1_000_000;
+/** And 32,767 letters in one box. */
+const LONG = 32_000;
+
+/** The last line of the page before. */
+type Last = { id: string; at?: Date };
 
 /** Writes one list, page by page: a list with 100,000 rows never has to fit in the memory. */
-async function writeList<T extends { id: string }>(
+export async function writeList<T extends Last>(
   file: string,
   title: string,
   columns: Column[],
-  page: (after: string | undefined) => Promise<T[]>,
+  page: (last: Last | undefined) => Promise<T[]>,
   row: (r: T) => Cell[],
+  most = SHEET,
 ) {
   const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ filename: file, useStyles: true });
-  const ws = wb.addWorksheet(title, { views: [{ state: "frozen", ySplit: 1 }] });
-  columns.forEach((c, i) => {
-    const col = ws.getColumn(i + 1);
-    col.width = c.width;
-    if (c.money) col.numFmt = "#,##0.00#";
-  });
-  const head = ws.addRow(columns.map((c) => c.label));
-  head.font = { bold: true };
-  head.commit();
-  for (let after: string | undefined; ;) {
-    const rows = await page(after);
-    for (const r of rows) ws.addRow(row(r)).commit();
+  const newSheet = (name: string) => {
+    const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
+    columns.forEach((c, i) => {
+      const col = ws.getColumn(i + 1);
+      col.width = c.width;
+      if (c.money) col.numFmt = "#,##0.00#";
+    });
+    const head = ws.addRow(columns.map((c) => c.label));
+    head.font = { bold: true };
+    head.commit();
+    return ws;
+  };
+  let ws = newSheet(title);
+  let n = 0;
+  for (let last: Last | undefined; ;) {
+    const rows = await page(last);
+    for (const r of rows) {
+      if (n && n % most === 0) {
+        ws.commit();
+        ws = newSheet(`${title} ${n / most + 1}`);
+      }
+      n++;
+      ws.addRow(row(r).map((c) => (typeof c === "string" && c.length > LONG ? `${c.slice(0, LONG)}...` : c))).commit();
+    }
     await breathe();
     if (rows.length < PAGE) break;
-    after = rows[rows.length - 1].id;
+    last = rows[rows.length - 1];
   }
   ws.commit();
   await wb.commit();
 }
 
-const from = (after: string | undefined) => ({
+const from = (last: Last | undefined) => ({
   take: PAGE,
   orderBy: { id: "asc" as const },
-  ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+  ...(last ? { cursor: { id: last.id }, skip: 1 } : {}),
 });
 const money = (d: Prisma.Decimal) => Number(d);
 
@@ -127,7 +147,14 @@ export async function writeExcelLists(dir: string, timeZone: string) {
       { label: "Paid with", width: 34 },
       { label: "Status", width: 12 },
     ],
-    (after) => db.sale.findMany({ ...from(after), include: { lines: { orderBy: { pos: "asc" } }, payments: true } }),
+    // By time. The id of a sale is a random text, so with it the list had no order at all.
+    (last) =>
+      db.sale.findMany({
+        take: PAGE,
+        orderBy: [{ at: "asc" }, { id: "asc" }],
+        where: last && { at: { gte: last.at }, NOT: { at: last.at, id: { lte: last.id } } },
+        include: { lines: { orderBy: { pos: "asc" } }, payments: true },
+      }),
     (s) => [
       s.number,
       when(s.at),

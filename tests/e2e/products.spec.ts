@@ -106,7 +106,7 @@ test("Excel: mistakes first, then only the good lines are saved @phone", async (
   await noSideScroll(page);
 });
 
-test("Excel: a too big file, and a file that was changed after it was picked, get a clear answer", async ({
+test("Excel: a too big file gets a clear answer, and the file that was checked is the one that is saved", async ({
   browser,
 }, info) => {
   const page = await loginAs(browser, PHONES.owner);
@@ -125,13 +125,10 @@ test("Excel: a too big file, and a file that was changed after it was picked, ge
   await page.getByLabel("Excel file").setInputFiles(path);
   const save = page.getByRole("button", { name: "Save 1 product" });
   await expect(save).toBeEnabled();
-  await page.waitForTimeout(1100); // the clock of the file counts whole seconds
+  await page.waitForTimeout(1100); // the time of the file counts whole seconds
   ws.addRow([name(), "bottle", 90]);
   writeFileSync(path, Buffer.from(await wb.xlsx.writeBuffer()));
   await save.click();
-  // Chrome does not read a changed file. Other browsers may read the new one.
-  await expect(
-    page.getByText(/^(The file was changed after you picked it\. Please pick it again\.|Saved: \d new products?.*)$/),
-  ).toBeVisible();
-  await expect(page.getByText(/internet/i)).toHaveCount(0);
+  // The file that was checked is saved. Before, Firefox waited for ever and Safari said "No connection".
+  await expect(see(page, "Saved: 1 new product, 0 changed.")).toBeVisible();
 });

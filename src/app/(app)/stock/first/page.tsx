@@ -8,7 +8,7 @@ import { useWorkBranch } from "@/components/branch-pick";
 import { DataTable } from "@/components/data-table";
 import { Button, Empty, LinkButton, PageHeader, Spinner, Stat, useToast } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
-import { errorText, sendFile } from "@/lib/client";
+import { errorText, readFile, sendFile } from "@/lib/client";
 import type { POST as FirstPost } from "@/app/api/v1/stock/first/route";
 
 type Answer = ApiData<typeof FirstPost>;
@@ -24,9 +24,11 @@ export default function FirstStockPage() {
   const [busy, setBusy] = useState<"check" | "save" | null>(null);
   if (!can("costs.view") || !can("stock.receive"))
     return <Empty title="You are not allowed to open this page" text="Please ask your manager." />;
-  const send = async (f: File, save: boolean) => {
+  const send = async (picked: File, save: boolean) => {
     setBusy(save ? "save" : "check");
     try {
+      const f = save ? picked : await readFile(picked);
+      setFile(f);
       const r = await sendFile<Answer>(`/stock/first?branchId=${branchId}${save ? "&save=1" : ""}`, f);
       setCheck(r.check);
       if (!r.saved) return;

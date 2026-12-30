@@ -7,7 +7,7 @@ import { useCanOpen } from "@/components/can-open";
 import { DataTable } from "@/components/data-table";
 import { Alert, Button, Checkbox, Empty, LinkButton, PageHeader, Spinner, Stat, useToast } from "@/components/ui";
 import type { checkImport, saveImport } from "@/modules/products/import";
-import { errorText, sendFile } from "@/lib/client";
+import { errorText, readFile, sendFile } from "@/lib/client";
 import { many } from "@/lib/plural";
 import { unitCount } from "@/lib/units";
 
@@ -36,7 +36,9 @@ export default function ImportPage() {
     setSkipBad(false);
     setBusy("check");
     try {
-      setCheck((await sendFile<{ check: Check }>("/products/import", f)).check);
+      const read = await readFile(f);
+      setFile(read);
+      setCheck((await sendFile<{ check: Check }>("/products/import", read)).check);
     } catch (e) {
       toast.error(errorText(e));
       setFile(null);

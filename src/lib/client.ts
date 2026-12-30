@@ -226,6 +226,18 @@ function notTooBig(file: File, max: number, what: "file" | "photo") {
   if (file.size > max) throw new ClientError(413, `The ${what} is too big (${Math.floor(max / 1024 / 1024)} MB max).`);
 }
 
+/**
+ * Reads a file at the moment when it is picked. First we check it, later it is saved. When the person changes it in
+ * Excel in between, Firefox waited for ever and Safari said "No connection". Now the checked file is the saved one.
+ */
+export async function readFile(file: File, max = MAX_UPLOAD): Promise<File> {
+  notTooBig(file, max, "file");
+  const data = await file.arrayBuffer().catch(() => {
+    throw new ClientError(400, "The file did not open. Is it still there? Please pick it again.");
+  });
+  return new File([data], file.name, { type: file.type });
+}
+
 /** Sends one whole file (Excel, waiting sales) as it is. */
 export async function sendFile<T>(path: string, file: File, max = MAX_UPLOAD) {
   notTooBig(file, max, "file");
@@ -234,15 +246,8 @@ export async function sendFile<T>(path: string, file: File, max = MAX_UPLOAD) {
     body: file,
     headers: { "Content-Type": "application/octet-stream" },
     credentials: "same-origin",
-  }).catch(async () => {
-    // The person saved the Excel file again after picking it. Then the browser may not read it any more.
-    const there = await file
-      .slice(0, 1)
-      .arrayBuffer()
-      .catch(() => null);
-    throw there
-      ? new ClientError(0, NO_ANSWER)
-      : new ClientError(400, "The file was changed after you picked it. Please pick it again.");
+  }).catch(() => {
+    throw new ClientError(0, NO_ANSWER);
   });
   const data = await readAnswer(res);
   if (!res.ok) throw new ClientError(res.status, data.error ?? noWords(res.status));

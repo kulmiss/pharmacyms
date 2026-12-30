@@ -708,7 +708,7 @@ describe("things from a computer without internet", () => {
     // Next cuts a request at 10 MB without a word. The empty places in front make the end of the file late.
     const res = await file(manager, " ".repeat(20_000_000) + text);
     expect(res.data).toMatchObject({ letter: r.letter, errors: ["Number 1 in the file is damaged."] });
-    expect((await file(manager, " ".repeat(32_000_000) + text)).status).toBe(413);
+    expect((await file(manager, " ".repeat(31_600_000) + text)).status).toBe(413);
   });
   it("strange files are refused", async () => {
     expect((await file(manager, "hello")).status).toBe(400);
