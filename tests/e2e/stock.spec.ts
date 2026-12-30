@@ -115,6 +115,10 @@ test("send to another branch, less comes @phone", async ({ browser, contextOptio
   const to = await loginAs(browser, PHONES.otherManager, contextOptions);
   await to.goto(new URL(from.url()).pathname);
   await to.getByRole("button", { name: "Other number" }).click();
+  // Bug: empty boxes were saved as "nothing came".
+  await to.getByLabel(/^Came: .*boxes$/).fill("");
+  await to.getByRole("button", { name: "Receive", exact: true }).click();
+  await expect(see(to, /please type how much came\. Type 0 when nothing came\./)).toBeVisible();
   await to.getByLabel(/^Came: .*boxes$/).fill("1");
   await to.getByLabel("What happened?").fill("One box is missing");
   await noSideScroll(to);
@@ -194,4 +198,29 @@ test("expired products that are picked on two pages are all taken out", async ({
   expect(await testDb.batch.count({ where: { productId: p.id, batchNo: { startsWith: "OLD" }, qty: { gt: 0 } } })).toBe(
     0,
   );
+});
+
+// Bug: no answer for a search, and Enter again did nothing: "Searching" stayed for ever. And that old Enter then picked
+// the first product of the next search by itself.
+test("bad internet: Enter in the product box tries the search again", async ({ browser }) => {
+  const [a, b] = [await newProduct(), await newProduct()];
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto("/stock/receive");
+  const box = page.getByRole("combobox", { name: "Find a product" });
+  await expect(box).toBeVisible();
+  await page.route("**/api/v1/products?*", (r) => r.abort());
+  await box.fill(a.name);
+  await box.press("Enter");
+  await expect(page.getByText("No answer. Press Enter to try again.")).toBeVisible();
+  await page.unroute("**/api/v1/products?*");
+  await box.fill(b.name);
+  await expect(page.getByRole("option", { name: b.name })).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page.getByText(`1. ${b.name}`)).toHaveCount(0); // no Enter for this one
+  await page.route("**/api/v1/products?*", (r) => r.abort());
+  await box.fill(a.name);
+  await expect(page.getByText("No answer. Press Enter to try again.")).toBeVisible();
+  await page.unroute("**/api/v1/products?*");
+  await box.press("Enter");
+  await expect(see(page, `1. ${a.name}`)).toBeVisible();
 });

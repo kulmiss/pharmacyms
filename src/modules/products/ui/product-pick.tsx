@@ -25,16 +25,19 @@ export function ProductPick({
   const [found, setFound] = useState<{ q: string; list: Product[] } | null>(null);
   const [sel, setSel] = useState(0);
   const [open, setOpen] = useState(false);
-  const enter = useRef(false); // Enter was pressed before the answer came (a scanner is fast)
+  const enter = useRef(""); // the text with which Enter was pressed before the answer came (a scanner is fast)
+  const [failed, setFailed] = useState(""); // the text that got no answer
+  const [round, setRound] = useState(0);
   const q = text.trim();
   const pick = (p: Product) => {
     setText("");
     setFound(null);
     setOpen(false);
-    enter.current = false;
+    enter.current = "";
     onPick(p);
   };
   useEffect(() => {
+    setFailed("");
     if (q.length < 2) return setFound(null);
     let stop = false;
     const t = setTimeout(async () => {
@@ -43,19 +46,24 @@ export function ProductPick({
         if (stop) return;
         setFound({ q, list: r.products });
         setSel(0);
-        if (!enter.current) return;
-        enter.current = false;
+        // Another text now: that Enter was not for this one.
+        const pressed = enter.current === q;
+        enter.current = "";
+        if (!pressed) return;
         if (r.products[0]) pick(r.products[0]);
         else toast.error(`Nothing found for "${q}".`);
       } catch (e) {
-        if (!stop) toast.error(errorText(e));
+        if (stop) return;
+        enter.current = "";
+        setFailed(q);
+        toast.error(errorText(e));
       }
     }, 150);
     return () => {
       stop = true;
       clearTimeout(t);
     };
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = found?.q === q ? found.list : null;
   const show = open && q.length >= 2;
   return (
@@ -92,7 +100,10 @@ export function ProductPick({
           e.preventDefault();
           if (list?.[sel]) pick(list[sel]);
           else if (list) toast.error(`Nothing found for "${q}".`);
-          else enter.current = true;
+          else {
+            enter.current = q;
+            if (failed) setRound(round + 1);
+          }
         }}
       />
       {show && (
@@ -101,7 +112,10 @@ export function ProductPick({
           role="listbox"
           className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
-          {!list && (
+          {!list && failed && (
+            <li className="px-3 py-2 text-sm text-slate-500">No answer. Press Enter to try again.</li>
+          )}
+          {!list && !failed && (
             <li className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500">
               <Spinner /> Searching
             </li>

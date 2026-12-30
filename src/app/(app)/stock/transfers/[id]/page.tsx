@@ -45,7 +45,8 @@ export default function TransferPage() {
     const came = [];
     for (const l of lines) {
       if (!other[l.id]) continue;
-      const qty = readQty(other[l.id], l.units) ?? 0;
+      const qty = readQty(other[l.id], l.units);
+      if (qty === null) return toast.error(`${l.name}: please type how much came. Type 0 when nothing came.`);
       if (Number.isNaN(qty)) return toast.error(`${l.name}: please type whole numbers.`);
       came.push({ lineId: l.id, qty });
     }
