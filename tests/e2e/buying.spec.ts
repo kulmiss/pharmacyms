@@ -316,3 +316,36 @@ test("the lists of a supplier start fresh in each tab", async ({ browser }) => {
   await page.getByRole("tab", { name: "Bills" }).click();
   await expect(page.getByPlaceholder("Search by bill number")).toHaveValue("");
 });
+
+// Bugs: another branch threw away everything that was typed in the new order; and the products that were picked for
+// the first branch still counted.
+test("What to buy with two branches: the picks belong to one branch, the new order keeps what is typed", async ({
+  browser,
+}) => {
+  const page = await loginAs(browser, PHONES.owner);
+  await page.goto("/stock/buy");
+  const branch = page.getByLabel("Branch");
+  await branch.selectOption({ label: "Garden Road" });
+  await page.getByRole("row").nth(1).getByRole("checkbox").check();
+  await expect(page.getByText("1 picked")).toBeVisible();
+  await branch.selectOption({ label: "Main Street" });
+  await expect(page.getByText("1 picked")).toHaveCount(0);
+  await page.getByRole("row").nth(1).getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Make an order" }).click();
+  await page.getByLabel("How many").fill("77");
+  await branch.selectOption({ label: "Garden Road" });
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByLabel("How many")).toHaveValue("77");
+});
+
+// Bug: the picked products of one branch were taken out while the list showed another branch.
+test("expiry dates: another branch starts with nothing picked", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.owner);
+  await page.goto("/stock/expiry?show=90");
+  const branch = page.getByLabel("Branch");
+  await branch.selectOption({ label: "Main Street" });
+  await page.getByRole("row").nth(1).getByRole("checkbox").check();
+  await expect(page.getByText("1 picked")).toBeVisible();
+  await branch.selectOption({ label: "Garden Road" });
+  await expect(page.getByText("1 picked")).toHaveCount(0);
+});

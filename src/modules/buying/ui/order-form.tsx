@@ -45,7 +45,7 @@ export function OrderForm({
   id?: string;
   branchId: string;
   branchBox?: ReactNode;
-  start?: { supplierId?: string; note?: string; lines?: OrderLine[] };
+  start?: { supplierId?: string; note?: string; lines?: OrderLine[]; seen?: string };
   onSaved: (id: string) => void;
 }) {
   const { can, cash, money } = useApp();
@@ -55,6 +55,7 @@ export function OrderForm({
   const [supplierId, setSupplier] = useState(start?.supplierId ?? "");
   const [note, setNote] = useState(start?.note ?? "");
   const [lines, setLines] = useState<OrderLine[]>(start?.lines ?? []);
+  const [seen] = useState(start?.seen);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const guard = useLeaveGuard(
@@ -101,7 +102,7 @@ export function OrderForm({
     try {
       const r = await api<{ order: { id: string } }>(id ? `/orders/${id}` : "/orders", {
         method: id ? "PUT" : "POST",
-        body: { branchId, supplierId, note, lines: out },
+        body: { branchId, supplierId, note, lines: out, seen },
         ...(id ? {} : { once }),
       });
       setSaved(true);

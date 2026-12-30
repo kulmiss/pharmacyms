@@ -142,6 +142,7 @@ export default function OrderPage() {
           start={{
             supplierId: o.supplierId,
             note: o.note,
+            seen: lines[0]?.id,
             lines: lines.map((l) =>
               orderLine(l.product, {
                 size: l.unitSize,

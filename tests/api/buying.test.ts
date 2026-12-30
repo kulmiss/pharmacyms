@@ -161,6 +161,18 @@ describe("orders", () => {
     expect(sum._sum.qty).toBe(500);
     expect(await debt(s)).toBe(120 + 180 + 20);
   });
+  // Bug: the last one who saved threw away the products that the other one had added.
+  it("two people change the same order: the second one is told to open it again", async () => {
+    const [s, p, p2] = [await supplier(), await product(), await product()];
+    const one = { productId: p, unitSize: 100, qty: 5, cost: 60 };
+    const id = (await order(s, [one])).data.order.id;
+    const seen = (await call(manager, "GET", `/orders/${id}`)).data.lines[0].id;
+    const save = (lines: object[]) => call(manager, "PUT", `/orders/${id}`, { supplierId: s, lines, seen });
+    expect((await save([one, { ...one, productId: p2 }])).status).toBe(200);
+    const second = await save([{ ...one, qty: 6 }]);
+    expect([second.status, second.data.error]).toEqual([409, expect.stringContaining("Someone else changed")]);
+    expect((await call(manager, "GET", `/orders/${id}`)).data.lines).toHaveLength(2);
+  });
   it("correct the bill of one delivery, while the next one of the same order comes in: nobody waits for ever", async () => {
     const [s, p] = [await supplier(), await product()];
     const id = (await order(s, [{ productId: p, unitSize: 100, qty: 5000, cost: 60 }])).data.order.id;

@@ -65,6 +65,8 @@ export const OrderInput = z.object({
     )
     .min(1, "Please add at least one product.")
     .max(MAX_ORDER_LINES, "1,000 lines at most."),
+  /** A change: one line of the order that was on the screen. Each save makes new lines, so an old one is gone. */
+  seen: z.string().optional(),
 });
 
 export const PAY_KINDS = { CASH: "Cash", MOBILE: "Mobile money", BANK: "Bank" } as const;

@@ -81,7 +81,13 @@ export default function ExpiryPage() {
     <div>
       <PageHeader title="Expiry dates" sub="Expired products, and products that expire soon." />
       <div className="mb-3 max-w-xs">
-        <BranchFilter value={branchId} onChange={setBranch} />
+        <BranchFilter
+          value={branchId}
+          onChange={(b) => {
+            setBranch(b);
+            setPicked(new Set()); // else products that are not on the screen are taken out too
+          }}
+        />
       </div>
       <DataTable
         id="expiry"

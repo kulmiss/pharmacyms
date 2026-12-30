@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import useSWR from "swr";
@@ -22,6 +22,8 @@ export default function BuyPage() {
   const router = useRouter();
   const toast = useToast();
   const [picked, setPicked] = useState(new Set<string>());
+  // Another branch has another list. Before, the picked products of the old one still counted.
+  useEffect(() => setPicked(new Set()), [branchId]);
   const { data } = useSWR<ApiData<typeof BuyGet>>(branchId ? `/stock/buy?branchId=${branchId}` : null, fetcher);
   return (
     <div className="space-y-4">

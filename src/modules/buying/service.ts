@@ -117,6 +117,8 @@ export async function saveOrder(user: CurrentUser, data: z.output<typeof OrderIn
     async (tx) => {
       if (id && (await openOrder(tx, id, null)).status !== "ORDERED")
         fail(409, "A part of this order is here already. You cannot change it any more.");
+      if (id && data.seen && !(await tx.purchaseOrderLine.count({ where: { id: data.seen, orderId: id } })))
+        fail(409, "Someone else changed this order a moment ago. Please open the page again.");
       const supplier = await usableSupplier(tx, data.supplierId);
       const lines = await orderLines(tx, user, branchId, data.lines);
       const values = { supplierId: supplier.id, branchId, note: data.note };

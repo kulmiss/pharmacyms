@@ -1,5 +1,5 @@
 "use client";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import useSWR from "swr";
@@ -11,7 +11,7 @@ import type { ApiData } from "@/lib/api-types";
 import { errorText, fetcher } from "@/lib/client";
 import { roundTo } from "@/lib/money";
 import { readPicked } from "@/modules/buying/picked";
-import { OrderForm, orderLine } from "@/modules/buying/ui/order-form";
+import { OrderForm, orderLine, type OrderLine } from "@/modules/buying/ui/order-form";
 import type { GET as BuyGet } from "@/app/api/v1/stock/buy/route";
 
 /** ?supplier= the supplier is picked already. ?buy=picked = the products that were picked in "What to buy". */
@@ -34,17 +34,24 @@ function NewOrder() {
     fetcher,
     { revalidateOnFocus: false },
   );
+  // The products come one time. Before, another branch in the box above threw away everything that was typed.
+  const [lines, setLines] = useState<OrderLine[]>();
+  useEffect(() => {
+    if (!data || lines) return;
+    const ids = readPicked();
+    setLines(
+      data.products
+        .filter((p) => ids.has(p.id))
+        .map((p) =>
+          orderLine(p, {
+            qty: String(Math.ceil(p.buy / p.units[0].size)),
+            cost: p.lastCost === null ? "" : String(roundTo(p.lastCost * p.units[0].size, money.decimals)),
+          }),
+        ),
+    );
+  }, [data, lines, money.decimals]);
   if (!can("buying.manage"))
     return <Empty title="You are not allowed to open this page" text="Please ask your manager." />;
-  const ids = data && readPicked();
-  const lines = data?.products
-    .filter((p) => ids!.has(p.id))
-    .map((p) =>
-      orderLine(p, {
-        qty: String(Math.ceil(p.buy / p.units[0].size)),
-        cost: p.lastCost === null ? "" : String(roundTo(p.lastCost * p.units[0].size, money.decimals)),
-      }),
-    );
   return (
     <div className="space-y-4">
       <div>
@@ -56,7 +63,7 @@ function NewOrder() {
         </Link>
         <PageHeader title="New order" sub="Write down what you order. You can print it for the supplier." />
       </div>
-      {error ? (
+      {error && !lines ? (
         <Empty title="The products did not load" text={errorText(error)} />
       ) : buy && !lines ? (
         <Skeleton rows={6} />
