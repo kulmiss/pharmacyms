@@ -124,6 +124,8 @@ export function SearchBox({
         value={value}
         autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
+        // The end of a scan: the next scan replaces this one. Before, it came behind it, and nothing was found.
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.select()}
         placeholder={placeholder}
       />
     </div>

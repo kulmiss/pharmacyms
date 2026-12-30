@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { AlertTriangle, FileText, Minus, Plus, X } from "lucide-react";
 import { Button, Modal, clsx } from "@/components/ui";
 import { expiryState, expiryText, sellOrder } from "@/lib/batches";
+import { markAll } from "@/lib/cursor";
 import { formatAmount, typedNumber } from "@/lib/money";
 import { bigFirst, formatStock } from "@/lib/units";
 import { changeLine, removeLine, type LineView } from "../cart";
@@ -241,7 +242,7 @@ function Qty({
         value={text ?? String(qty)}
         onFocus={(e) => {
           first.current = qty;
-          e.target.select();
+          markAll(e);
         }}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.nativeEvent.isComposing) return;

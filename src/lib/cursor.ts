@@ -9,3 +9,16 @@ export function cursorTo(selector: string) {
     if (now === at || now === document.body) document.querySelector<HTMLElement>(selector)?.focus();
   }, 50);
 }
+
+/**
+ * For onFocus: marks what is in the box, so the next key replaces it. Safari (iPad, iPhone, Mac) takes the mark away
+ * when the finger or the mouse goes up. Before, a tap on "1" and then "5" made 15 boxes there.
+ */
+export function markAll(e: { target: HTMLInputElement }) {
+  const box = e.target;
+  box.select();
+  const keep = (up: Event) => up.preventDefault();
+  box.addEventListener("mouseup", keep, { once: true });
+  // Later clicks are normal again: they put the cursor where the person wants it.
+  setTimeout(() => box.removeEventListener("mouseup", keep), 500);
+}

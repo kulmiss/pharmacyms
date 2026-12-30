@@ -300,3 +300,63 @@ test("scanning one product after the other: each one is a new line", async ({ br
     await expect(page.locator("[data-line]")).toHaveCount(2);
   }
 });
+
+// Bug: a scan while the cursor is in a counted number was saved as the number, and in the search box a second scan came
+// behind the first one, so nothing was found.
+test("stock count with a scanner: scan, type, scan the next one", async ({ browser }) => {
+  const code = () => `4${Math.random().toString().slice(2, 14).padEnd(12, "0")}`;
+  const [one, two] = [code(), code()];
+  const unit = (barcode: string) => ({ units: [{ name: "box", size: 1, price: 5, barcode }] });
+  const shelf = `Z${unique()}`;
+  const [a, b] = [await newProduct({ ...unit(one), shelf }), await newProduct({ ...unit(two), shelf })];
+  for (const p of [a, b])
+    await call(await login(PHONES.manager), "POST", "/deliveries", {
+      lines: [{ productId: p.id, unitSize: 1, qty: 9, cost: 2, batchNo: "B1", expiry: "2099-01-31" }],
+    });
+  const boss = await login(PHONES.manager);
+  const { count } = (await call(boss, "POST", "/stock/counts", { group: "", shelf })).data;
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto(`/stock/counts/${count.id}`);
+  const box = (name: string) => page.getByLabel(new RegExp(name)).filter({ visible: true });
+  await expect(box(a.name)).toBeVisible();
+  await page.getByPlaceholder("Search or scan").click();
+  await page.keyboard.type(one);
+  await page.keyboard.press("Enter");
+  await expect(box(b.name)).toHaveCount(0);
+  await expect(box(a.name)).toBeFocused();
+  await page.keyboard.type("7");
+  await page.keyboard.type(two);
+  await page.keyboard.press("Enter");
+  await expect(box(b.name)).toBeFocused();
+  await page.keyboard.type("8");
+  await page.keyboard.press("Enter");
+  const counted = async () =>
+    (await testDb.stockCountLine.findMany({ where: { countId: count.id } })).map((l) => l.counted).sort();
+  await expect.poll(counted).toEqual([7, 8]);
+  // A code that nobody knows does not touch the number.
+  await page.keyboard.type("88888888");
+  await page.keyboard.press("Enter");
+  await expect(see(page, "No product has the barcode 88888888.")).toBeVisible();
+  await expect(box(b.name)).toHaveValue("8");
+  expect(await counted()).toEqual([7, 8]);
+});
+
+// Bug in Safari (iPad): the mark of the old number went away when the finger went up. "1", a tap and "5" made 15.
+test("a tap on a number and a new number: the old one goes away", async ({ browser }) => {
+  const p = await newProduct();
+  await receive(p.id, 5);
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto(`/products/${p.id}`);
+  await page.getByRole("button", { name: "Take out" }).first().click();
+  await page.getByRole("button", { name: "Take all" }).click();
+  const boxes = page.getByLabel(new RegExp(`${p.name}.*boxes`));
+  await expect(boxes).toHaveValue("5");
+  await boxes.click();
+  await page.keyboard.type("2");
+  await expect(boxes).toHaveValue("2");
+  // A scan here is no number.
+  await page.keyboard.type("4006381333931");
+  await page.keyboard.press("Enter");
+  await expect(see(page, "This is a barcode, not a number.")).toBeVisible();
+  await expect(boxes).toHaveValue("5");
+});

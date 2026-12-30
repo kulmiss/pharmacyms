@@ -9,6 +9,7 @@ import { formatStock, type Unit } from "@/lib/units";
 import { fullName } from "@/modules/products/rules";
 import type { Product } from "@/modules/products/ui/product-form";
 import { ProductPick } from "@/modules/products/ui/product-pick";
+import { useScanInBox } from "@/modules/products/ui/scan-in-box";
 import { ExpiryBadge, useToday } from "./expiry";
 import { QtyBoxes, readQty, type QtyText } from "./qty";
 import type { GET as ProductStock } from "@/app/api/v1/stock/product/[id]/route";
@@ -65,6 +66,7 @@ export function BatchItems({
       toast.error(errorText(e));
     }
   };
+  const scan = useScanInBox(add);
   return (
     <section className="card space-y-3 p-4">
       <h2 className="font-semibold">Products</h2>
@@ -94,6 +96,7 @@ export function BatchItems({
                   </span>
                 </span>
                 <QtyBoxes
+                  onScan={scan}
                   label={`${fullName(i.product)} ${b.batchNo}`}
                   units={i.product.units}
                   value={i.qty[b.id] ?? {}}

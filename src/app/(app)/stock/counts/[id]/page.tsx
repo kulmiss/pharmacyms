@@ -31,6 +31,7 @@ import { useServerTable } from "@/lib/use-server-table";
 import { fullName } from "@/modules/products/rules";
 import type { Product } from "@/modules/products/ui/product-form";
 import { ProductPick } from "@/modules/products/ui/product-pick";
+import { looksScanned, useScanInBox, type ScanInBox } from "@/modules/products/ui/scan-in-box";
 import { COUNT_STATUS } from "@/modules/stock/rules";
 import { ExpiryBadge, ExpiryInput } from "@/modules/stock/ui/expiry";
 import { many } from "@/lib/plural";
@@ -50,6 +51,19 @@ export default function CountPage() {
   const [window, setWindow] = useState<"found" | "send" | "yes" | "again" | "stop" | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // Scan, type the number, scan the next one: a scan searches the product, and the cursor goes to its number.
+  const [goTo, setGoTo] = useState("");
+  const scan = useScanInBox((p, code) => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // saves the number of the line before
+    t.search.onChange(code);
+    setGoTo(p.id);
+  });
+  const here = !!goTo && !t.server.loading && t.data?.lines.length && t.data.lines.every((l) => l.product.id === goTo);
+  useEffect(() => {
+    if (!here) return;
+    setGoTo("");
+    [...document.querySelectorAll<HTMLElement>("[data-count] input")].find((x) => x.offsetParent)?.focus();
+  }, [here]);
   const back = (
     <Link href="/stock/counts" className="mb-2 inline-flex items-center gap-1 text-sm text-slate-500 hover:underline">
       <ChevronLeft className="h-4 w-4" /> Stock count
@@ -105,7 +119,7 @@ export default function CountPage() {
       wide: true,
       render: (l) =>
         open ? (
-          <CountBox key={l.id} countId={id} line={l} onSaved={() => void t.mutate()} />
+          <CountBox key={l.id} countId={id} line={l} onScan={scan} onSaved={() => void t.mutate()} />
         ) : l.counted === null ? (
           <span className="text-slate-500">Not counted</span>
         ) : (
@@ -133,7 +147,14 @@ export default function CountPage() {
     },
   ];
   return (
-    <div className="space-y-4">
+    <div
+      className="space-y-4"
+      onKeyDown={(e) => {
+        const box = e.target as HTMLInputElement;
+        if (open && e.key === "Enter" && box.closest("[data-search]") && looksScanned(box.value))
+          void scan(box.value, () => {});
+      }}
+    >
       <div>
         {back}
         <PageHeader
@@ -288,7 +309,17 @@ export default function CountPage() {
 }
 
 /** The counted number of one line. Saved with Enter, or when the person goes to the next line. */
-function CountBox({ countId, line, onSaved }: { countId: string; line: Line; onSaved: () => void }) {
+function CountBox({
+  countId,
+  line,
+  onScan,
+  onSaved,
+}: {
+  countId: string;
+  line: Line;
+  onScan: ScanInBox;
+  onSaved: () => void;
+}) {
   const toast = useToast();
   const units = line.product.units;
   const textOf = (n: number | null): QtyText => (n === null ? {} : n === 0 ? { 1: "0" } : toQtyText(n, units));
@@ -346,6 +377,7 @@ function CountBox({ countId, line, onSaved }: { countId: string; line: Line; onS
         units={units}
         value={q}
         onChange={type}
+        onScan={onScan}
         onEnter={() => next(me.current)}
       />
     </span>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Banknote, Landmark, Smartphone, X } from "lucide-react";
 import { Alert, Button, Field, Input, Modal, clsx, useToast } from "@/components/ui";
 import { errorText } from "@/lib/client";
+import { markAll } from "@/lib/cursor";
 import { formatAmount, formatMoney, typedNumber } from "@/lib/money";
 import { cashIdeas, payPlan, SCANNED, type CartView, type PlacePay } from "../cart";
 import { finishSale, newId, sellState, SoldAlready, useSell, type Start } from "../engine";
@@ -226,7 +227,7 @@ export function PayWindow({
                 <Input
                   inputMode="decimal"
                   value={p.amount}
-                  onFocus={(e) => e.target.select()}
+                  onFocus={markAll}
                   onChange={(e) => setPlace(p.key, { amount: e.target.value })}
                 />
               </Field>

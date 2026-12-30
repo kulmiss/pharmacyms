@@ -12,7 +12,7 @@ import type { GET as ProductsGet } from "@/app/api/v1/products/route";
 export const looksScanned = (text: string) => /^\d{8,}$/.test(text.trim());
 
 /** Give it what is in the box. It adds the scanned product, and "back" gets the number that was typed before. */
-export function useScanInBox(add: (p: Product) => void) {
+export function useScanInBox(add: (p: Product, code: string) => void) {
   const toast = useToast();
   const now = useRef(add);
   useEffect(() => {
@@ -29,7 +29,7 @@ export function useScanInBox(add: (p: Product) => void) {
           const p = r.products.find((x) => x.units.some((u) => u.barcode === code));
           if (!p) continue;
           back(t.slice(0, t.length - code.length));
-          return now.current(p);
+          return now.current(p, code);
         }
         toast.error(`No product has the barcode ${t}.`);
       } catch (e) {
