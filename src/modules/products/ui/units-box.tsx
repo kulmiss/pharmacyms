@@ -3,7 +3,7 @@ import { useId } from "react";
 import { ArrowDown, Plus, Trash2 } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { Alert, Button, Checkbox, Field, Input } from "@/components/ui";
-import { BAD_NUMBER, typedNumber } from "@/lib/money";
+import { BAD_NUMBER, roundTo, typedNumber } from "@/lib/money";
 import { formatStock, unitCount, unitsName, type Unit } from "@/lib/units";
 import { MAX_UNITS, UNIT_NAMES, type UnitInput } from "../rules";
 
@@ -200,11 +200,12 @@ export function UnitsBox({ value, onChange }: { value: UnitBox[]; onChange: (v: 
 }
 
 /** A big unit that costs more than its parts is often a typing mistake. */
-function cheaper(units: UnitInput[]) {
+export function cheaper(units: UnitInput[]) {
   return units.flatMap((u, i) => {
     const s = units[i + 1];
     if (!s || !u.price || !s.price) return [];
     const n = u.size / s.size;
-    return u.price > n * s.price ? [{ name: u.name, price: u.price, n, small: s.name, sum: n * s.price }] : [];
+    const sum = roundTo(n * s.price, 3); // 100 * 1.15 is 114.99999999999999 for a computer
+    return u.price > sum ? [{ name: u.name, price: u.price, n, small: s.name, sum }] : [];
   });
 }

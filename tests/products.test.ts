@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { COLUMNS, productsXlsx, readProducts, unpackedSize, type ExportProduct } from "@/modules/products/excel";
 import { fullName, priceProblem, ProductFields, sameKey, searchTextOf } from "@/modules/products/rules";
-import { fromUnitBoxes, toUnitBoxes, withoutUnit, type UnitBox } from "@/modules/products/ui/units-box";
+import { cheaper, fromUnitBoxes, toUnitBoxes, withoutUnit, type UnitBox } from "@/modules/products/ui/units-box";
 
 const box = (name: string, has: string, price = "", more: Partial<UnitBox> = {}): UnitBox => ({
   name,
@@ -26,6 +26,15 @@ describe("units in the form", () => {
     });
   });
   // Bug: without the strip, a box of 100 pills became a box of 10 pills.
+  // Bug: "1 box costs 115, but 100 pills cost 115": 100 * 1.15 is 114.99999999999999 for a computer.
+  it("a big unit with the same price as its parts is no typing mistake", () => {
+    const warn = (big: string, small: string) => {
+      const r = fromUnitBoxes([box("box", "100", big), box("pill", "", small)], 2);
+      return "units" in r ? cheaper(r.units).length : r.wrong;
+    };
+    expect(warn("115", "1.15")).toBe(0);
+    expect(warn("115.01", "1.15")).toBe(1);
+  });
   it("a unit that is taken away does not change the size of the others", () => {
     const boxes = [box("box", "10", "100"), box("strip", "10", "11"), box("pill", "", "1.20")];
     const sizes = (i: number) => {
