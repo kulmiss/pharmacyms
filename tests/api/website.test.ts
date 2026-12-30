@@ -148,6 +148,10 @@ describe("Website: only the super admin can change it", () => {
     }
   });
 
+  it("a page that is open since before an update: easy words too", async () => {
+    const r = await call(sa, "PUT", "/website", site({ oldBox: "x" }));
+    expect([r.status, r.data.error]).toEqual([400, "This page is old. Please open it again."]);
+  });
   it("refuses wrong things with an easy message", async () => {
     const q = { q: "Q", a: "A" };
     for (const [bad, message] of [

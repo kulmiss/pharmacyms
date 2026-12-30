@@ -241,6 +241,8 @@ function fieldName(path: PropertyKey[]) {
 export function zodText(e: ZodError) {
   const i = e.issues[0];
   if (!i) return "Please check the form.";
+  // A page that was open during an update can send a box that does not exist any more.
+  if (i.code === "unrecognized_keys") return "This page is old. Please open it again.";
   const own = i.message && !/^(Invalid|Too small|Too big)\b/.test(i.message);
   if (own) return i.message;
   const name = fieldName(i.path);
