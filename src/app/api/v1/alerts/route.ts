@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { route, query } from "@/lib/api";
 import { pageArgs } from "@/lib/paging";
+import { appData, markOf } from "@/lib/app-data";
 import { db } from "@/lib/db";
 import { alertWhere } from "@/lib/alerts";
 import { hasText } from "@/lib/same-text";
@@ -22,7 +23,8 @@ export const GET = route({}, async ({ req, user }) => {
     // Speed: every open screen asks this every 30 seconds. The bell shows "99+", so it stops counting at 100.
     ...(onlyCount ? { take: 100 } : {}),
   });
-  if (onlyCount) return { unread };
+  // Every open page asks this: it also tells when the rights or the settings are new.
+  if (onlyCount) return { unread, mark: markOf(await appData(user)) };
   // Pages: the alerts screen asks for one page at a time. The bell gets the 60 newest, as before.
   const q = query(req);
   const pg = pageArgs<Prisma.AlertOrderByWithRelationInput>(q, {

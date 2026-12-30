@@ -189,6 +189,39 @@ test("two people change the settings at the same time: both changes stay", async
   }
 });
 
+// Bug: a page that stayed open never took new settings or rights. On a phone nobody presses "reload".
+test("an open page takes new settings and rights, and what is typed stays", async ({ browser }) => {
+  const owner = await login(PHONES.owner);
+  const before = (await call(owner, "GET", "/settings")).data.settings.payments;
+  const name = `Pay ${unique()}`;
+  const w = await newWorker(["cashier"]);
+  const make = (permissions: string[]) => testDb.role.create({ data: { name: `R ${unique()}`, permissions } });
+  const pays = await make(["buying.view", "buying.pay"]);
+  await testDb.user.update({ where: { id: w.id }, data: { roles: { set: [{ id: pays.id }] } } });
+  const page = await loginAs(browser, w.phone, undefined, w.password);
+  const more = await make(["stock.view"]);
+  try {
+    const supplier = await testDb.supplier.findFirstOrThrow({ where: { active: true } });
+    await page.goto(`/buying/suppliers/${supplier.id}`);
+    await page.getByRole("button", { name: /^Pay/ }).first().click();
+    const box = page.getByRole("dialog");
+    await box.getByLabel(/^How much/).fill("12");
+    await expect(box.getByLabel("How did you pay?")).not.toContainText(name);
+    const mobile = [...before.mobile, { id: unique(), name, on: true }];
+    await call(owner, "PATCH", "/settings", { payments: { ...before, mobile } });
+    const admin = await login(PHONES.superAdmin);
+    expect((await call(admin, "PATCH", `/users/${w.id}`, { roleIds: [pays.id, more.id] })).status).toBe(200);
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event("focus"))); // the person comes back to the page
+      await expect(box.getByLabel("How did you pay?")).toContainText(name, { timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(box.getByLabel(/^How much/)).toHaveValue("12");
+    await expect(page.locator('a[href="/stock/expiry"]')).toHaveCount(1); // the new right: in the menu
+  } finally {
+    await call(owner, "PATCH", "/settings", { payments: before });
+  }
+});
+
 // Bug: a box for numbers was of the kind that the mouse wheel changes. Scrolling to "Save" made 27 days out of 30.
 test("settings: the mouse wheel does not change a number", async ({ browser }) => {
   const page = await loginAs(browser, PHONES.superAdmin);

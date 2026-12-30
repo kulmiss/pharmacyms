@@ -236,6 +236,7 @@ function dataOf({ worker, branch, settings: s }: Start): AppData {
     branding: { name: s.name, slogan: "", logoUrl: s.logoUrl, loginImageUrl: "", brandColor: s.color },
     calendar: s.calendar,
     idleLogoutMinutes: s.idle,
+    mark: "",
     demo: false,
     money: s.money,
     tax: s.tax,

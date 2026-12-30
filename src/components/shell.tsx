@@ -93,6 +93,15 @@ function Frame({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(typeAgain, []);
+  // The rights or the settings are new: take them, and keep everything that is typed on the page.
+  const { data: news } = useSWR<Alerts>("/alerts?count=1", fetcher, { refreshInterval: 30_000 });
+  const [tried, setTried] = useState(app.mark);
+  const mark = (news && "mark" in news && news.mark) || app.mark;
+  useEffect(() => {
+    if (mark === app.mark || mark === tried) return;
+    setTried(mark);
+    router.refresh();
+  }, [mark, app.mark, tried, router]);
   useEffect(() => setMobileOpen(false), [path]);
   useEsc(mobileOpen, () => setMobileOpen(false), true);
   useStillPage(mobileOpen);

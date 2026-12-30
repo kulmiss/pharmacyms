@@ -12,6 +12,8 @@ export type AppData = {
   calendar: Calendar;
   idleLogoutMinutes: number;
   demo: boolean;
+  /** Another mark from the server = rights or settings have changed (see lib/app-data.ts). */
+  mark: string;
   /** The kind of money, and how many numbers it has after the dot. */
   money: Money;
   tax: TaxSettings;
