@@ -7,9 +7,14 @@ export { PASSWORD, PHONES } from "../api/helpers";
  * Open a new browser window that is logged in. Each person gets an own window (own cookies).
  * The login page itself is tested in login.spec.ts. Here the login goes through the API, so each test starts fast.
  */
-export async function loginAs(browser: Browser, phone: string, options?: BrowserContextOptions): Promise<Page> {
+export async function loginAs(
+  browser: Browser,
+  phone: string,
+  options?: BrowserContextOptions,
+  password = PASSWORD,
+): Promise<Page> {
   const ctx = await browser.newContext(options);
-  const token = await login(phone, PASSWORD);
+  const token = await login(phone, password);
   const url = process.env.TEST_BASE_URL ?? "http://localhost:3100";
   await ctx.addCookies([{ name: "pms_session", value: token, url, httpOnly: true, sameSite: "Lax" }]);
   return ctx.newPage();

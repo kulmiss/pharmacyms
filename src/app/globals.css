@@ -255,3 +255,16 @@ html:has([data-own-bar]) .bottom-bar {
 .animate-old {
   animation: go-pale 0.15s ease-out 0.35s forwards;
 }
+
+/*
+ * A very long word without a space (a name, a batch number) breaks. Else it makes the whole page wider than the screen.
+ * Not in tables and buttons: "anywhere" would make their columns as small as one letter.
+ */
+main,
+[role="dialog"] {
+  overflow-wrap: anywhere;
+}
+main :is(th, td, dt, button, .btn),
+[role="dialog"] :is(th, td, dt, button, .btn) {
+  overflow-wrap: break-word;
+}

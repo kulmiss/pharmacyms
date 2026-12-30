@@ -38,7 +38,7 @@ export default function HomeView() {
           <Link
             key={p.href}
             href={p.href}
-            className="card group flex items-center gap-3 p-3 transition hover:border-brand"
+            className="card group flex items-center gap-3 p-3 transition max-[359px]:gap-2 max-[359px]:p-2 hover:border-brand"
           >
             <span className={clsx("grid h-10 w-10 shrink-0 place-items-center rounded-lg", TONES[i % TONES.length])}>
               <p.icon className="h-5 w-5" />

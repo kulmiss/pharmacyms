@@ -108,11 +108,7 @@ export async function api<T = unknown>(
   const data = await readAnswer(res);
   if (!res.ok) {
     const marked = data.field && opts.method !== "GET" && markField(String(data.field));
-    throw new ClientError(
-      res.status,
-      data.error ?? noWords(res.status),
-      marked ? String(data.field) : undefined,
-    );
+    throw new ClientError(res.status, data.error ?? noWords(res.status), marked ? String(data.field) : undefined);
   }
   if (opts.once) opts.once.key = newKey(); // saved: the next thing made with this form is a new one
   return data as T;
@@ -227,8 +223,7 @@ export async function shrinkImage(
  * often shows no answer at all, and the person only read "Is the internet working?".
  */
 function notTooBig(file: File, max: number, what: "file" | "photo") {
-  if (file.size > max)
-    throw new ClientError(413, `The ${what} is too big (${Math.floor(max / 1024 / 1024)} MB max).`);
+  if (file.size > max) throw new ClientError(413, `The ${what} is too big (${Math.floor(max / 1024 / 1024)} MB max).`);
 }
 
 /** Sends one whole file (Excel, waiting sales) as it is. */

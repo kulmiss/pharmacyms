@@ -1,7 +1,10 @@
 import type { Page } from "@playwright/test";
 import { NAV } from "../../src/components/nav";
+import { call, login, newWorker } from "../api/helpers";
 import { test, expect } from "./fixtures";
 import { loginAs, noSideScroll, PHONES } from "./helpers";
+
+const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
 /** Boxes and buttons that a screen reader cannot say, because they have no name. */
 const noName = (page: Page) =>
@@ -62,4 +65,43 @@ test("the ? at the top opens the help of this page first @phone", async ({ brows
   await expect(here.getByText("Expiry dates", { exact: true })).toBeVisible();
   await expect(here.getByRole("link", { name: /Open Expiry/ }).first()).toBeVisible(); // it is open, no press needed
   await noSideScroll(page);
+});
+
+test("a very long name without a space does not make a page wider than the screen @phone", async ({
+  browser,
+  contextOptions,
+}) => {
+  const owner = await login(PHONES.owner);
+  const long = (what: string, n: number) => (what + unique() + "abcdefghijklmnop".repeat(10)).slice(0, n);
+  const supplier = await call(owner, "POST", "/suppliers", { name: long("Supplier", 80) });
+  const product = await call(owner, "POST", "/products", {
+    name: long("Product", 80),
+    units: [{ name: "bottle", size: 1, price: 9_999_999 }],
+  });
+  const delivery = await call(await login(PHONES.manager), "POST", "/deliveries", {
+    supplierId: supplier.data.supplier.id,
+    billNo: long("B", 40),
+    lines: [
+      { productId: product.data.product.id, unitSize: 1, qty: 1, cost: 5, batchNo: long("B", 40), expiry: "2099-01-31" },
+    ],
+  });
+  expect(delivery.status, JSON.stringify(delivery.data)).toBeLessThan(300);
+  const worker = await newWorker(["cashier"]);
+  const named = await call(owner, "PATCH", `/users/${worker.id}`, { name: long("Worker", 60) });
+  expect(named.status, JSON.stringify(named.data)).toBe(200);
+  const page = await loginAs(browser, PHONES.owner, contextOptions);
+  for (const path of [
+    `/buying/suppliers/${supplier.data.supplier.id}`,
+    `/products/${product.data.product.id}`,
+    `/stock/deliveries/${delivery.data.delivery.id}`,
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading").filter({ visible: true }).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await noSideScroll(page);
+  }
+  const his = await loginAs(browser, worker.phone, contextOptions, worker.password);
+  await his.goto("/");
+  await expect(his.getByRole("heading", { name: /^Hello, Worker/ })).toBeVisible();
+  await noSideScroll(his);
 });

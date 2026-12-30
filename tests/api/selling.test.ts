@@ -674,7 +674,10 @@ describe("things from a computer without internet", () => {
   });
   it("a very big sales file arrives whole: 20 MB, many weeks without internet", async () => {
     const r = await register();
-    const text = sealBox({ register: { id: r.id, secret: r.secret }, events: [{ type: "sale", data: {} }] }, await lock());
+    const text = sealBox(
+      { register: { id: r.id, secret: r.secret }, events: [{ type: "sale", data: {} }] },
+      await lock(),
+    );
     // Next cuts a request at 10 MB without a word. The empty places in front make the end of the file late.
     const res = await file(manager, " ".repeat(20_000_000) + text);
     expect(res.data).toMatchObject({ letter: r.letter, errors: ["Number 1 in the file is damaged."] });
