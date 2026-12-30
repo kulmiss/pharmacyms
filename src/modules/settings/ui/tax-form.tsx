@@ -7,10 +7,11 @@ import type { Settings } from "@/lib/settings";
 
 export type TaxBoxes = { on: boolean; name: string; percent: string; number: string; inside: boolean };
 export const toTaxBoxes = (t: Settings["tax"]): TaxBoxes => ({ ...t, percent: t.percent ? String(t.percent) : "" });
-export const fromTaxBoxes = (t: TaxBoxes) => ({
-  ...t,
-  percent: t.percent.trim() === "" ? (t.on ? null : 0) : Number(t.percent.replace(",", ".")),
-});
+export const fromTaxBoxes = (t: TaxBoxes) => {
+  const percent = t.percent.trim() === "" ? null : Number(t.percent.replace(",", "."));
+  // No tax: the box is not on the screen, so a wrong text in it must not stop the saving.
+  return { ...t, percent: t.on ? percent : percent || 0 };
+};
 
 export function TaxForm({
   value: f,

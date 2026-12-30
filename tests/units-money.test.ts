@@ -1,6 +1,7 @@
 // Counting in box, strip and pill, and the money of a sale. These are the examples that the owner saw in the plan.
 import { describe, expect, it } from "vitest";
 import { currencyDecimals, formatMoney, roundTo } from "@/lib/money";
+import { fromTaxBoxes } from "@/modules/settings/ui/tax-form";
 import { taxOfLine, taxPercentFor } from "@/lib/tax";
 import { formatStock, splitUnits, unitCount, unitsProblem } from "@/lib/units";
 
@@ -94,4 +95,13 @@ describe("other kinds of money", () => {
           expect(roundTo(t.net + t.tax, d)).toBe(t.total);
         }
   });
+});
+
+// Bug: a wrong text in the percent box stopped the saving, also after the tax was turned off and the box was gone.
+it("a pharmacy without tax can always save", () => {
+  const f = { on: false, name: "VAT", percent: "abc", number: "", inside: true };
+  expect(fromTaxBoxes(f).percent).toBe(0);
+  expect(fromTaxBoxes({ ...f, percent: "15" }).percent).toBe(15); // kept for later
+  expect(fromTaxBoxes({ ...f, on: true, percent: "7,5" }).percent).toBe(7.5);
+  expect(fromTaxBoxes({ ...f, on: true, percent: "" }).percent).toBeNull();
 });
