@@ -40,6 +40,27 @@ export function formatStock(base: number, units: Unit[]) {
   return `${base < 0 ? "minus " : ""}${parts.map((p) => unitCount(p.n, p.unit.name)).join(", ")}`;
 }
 
+/**
+ * The units on the day of an old sale or order: its own unit, and the smaller ones of now. The maker can change the box
+ * from 100 to 50 pills. Then "box" is there one time only, with the number of that day.
+ */
+export const unitsThen = (own: Unit, now: Unit[]): Unit[] => [
+  own,
+  ...bigFirst(now).filter(
+    (u) => u.size < own.size && (u.size === 1 || u.name.toLowerCase() !== own.name.toLowerCase()),
+  ),
+];
+
+/**
+ * An old order in the units of now. 3 boxes of 100, and a box has 50 now: 6 boxes. No unit fits: the smallest one.
+ * "units" starts with the biggest one.
+ */
+export function inUnitsOfNow(base: number, size: number, units: Unit[]) {
+  const same = units.find((u) => u.size === size);
+  const unit = same && base % size === 0 ? same : (!same && units.find((u) => base % u.size === 0)) || units.at(-1)!;
+  return { size: unit.size, qty: base / unit.size };
+}
+
 /** What is wrong with the units of a product, in easy words, or null. */
 export function unitsProblem(units: Unit[]): string | null {
   if (!units.length) return "A product needs at least one unit, like pill or piece.";

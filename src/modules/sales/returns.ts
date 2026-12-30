@@ -13,7 +13,7 @@ import { db } from "@/lib/db";
 import { formatMoney, roundTo } from "@/lib/money";
 import { moneyBack, partOf, type Paid } from "@/lib/sale";
 import { getSettings, moneyOf } from "@/lib/settings";
-import { formatStock } from "@/lib/units";
+import { formatStock, unitsThen } from "@/lib/units";
 import { lockStock, moveStock, type Tx } from "@/modules/stock/move";
 import { dayOf, wholeNumber } from "@/modules/stock/rules";
 import { approversOf, checkPin } from "./approvals";
@@ -93,13 +93,10 @@ export async function returnInfo(user: CurrentUser, id: string) {
       back: backOf(l),
       total: Number(l.total),
       // A strip can come back as a strip or as pills, never as a box.
-      units: [
+      units: unitsThen(
         { name: l.unitName, size: l.unitSize },
-        ...units
-          .filter((u) => u.productId === l.productId && u.size < l.unitSize)
-          .sort((a, b) => b.size - a.size)
-          .map((u) => ({ name: u.name, size: u.size })),
-      ],
+        units.filter((u) => u.productId === l.productId).map((u) => ({ name: u.name, size: u.size })),
+      ),
     })),
     ...paidOf(s),
     needYes: !can(user, "approvals.give"),

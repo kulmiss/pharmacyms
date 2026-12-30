@@ -140,6 +140,39 @@ test("pick products in What to buy and make an order", async ({ browser }) => {
   await expect(page.getByLabel("How many")).not.toHaveValue("");
 });
 
+test("the maker changes the box after the order: 100 pills on the order, 50 now", async ({ browser }) => {
+  const p = await newProduct();
+  const [manager, owner] = [await login(PHONES.manager), await login(PHONES.owner)];
+  const supplier = await call(manager, "POST", "/suppliers", { name: `Small box ${unique()}` });
+  const order = await call(manager, "POST", "/orders", {
+    supplierId: supplier.data.supplier.id,
+    lines: [{ productId: p.id, unitSize: 100, qty: 3, cost: 60 }],
+  });
+  const id = order.data.order.id as string;
+  const got = (await call(owner, "GET", `/products/${p.id}`)).data.product;
+  const units = got.units.map((u: { id: string; name: string; size: number; price: number }) => ({
+    id: u.id,
+    name: u.name,
+    price: u.price,
+    size: u.name === "box" ? 50 : u.size,
+  }));
+  const saved = await call(owner, "PUT", `/products/${p.id}`, {
+    product: { name: p.name, units },
+    seen: got.updatedAt,
+  });
+  expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+
+  // The same 300 pills for the same money: 6 boxes of 50, and 30 for a box.
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto(`/buying/orders/${id}`);
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(page.getByLabel("How many")).toHaveValue("6");
+  await expect(page.getByLabel("Buying price for 1 box")).toHaveValue("30");
+  await page.goto(`/stock/receive?order=${id}`);
+  await expect(page.getByLabel("How many")).toHaveValue("6");
+  await expect(page.getByLabel("Buying price for 1 box")).toHaveValue("30");
+});
+
 test("slow internet: the order shows what is true now, not an old answer from before the save", async ({
   browser,
   contextOptions,

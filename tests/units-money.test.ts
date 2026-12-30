@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { currencyDecimals, formatMoney, roundTo } from "@/lib/money";
 import { fromTaxBoxes } from "@/modules/settings/ui/tax-form";
 import { taxOfLine, taxPercentFor } from "@/lib/tax";
-import { formatStock, splitUnits, unitCount, unitsProblem } from "@/lib/units";
+import { formatStock, inUnitsOfNow, splitUnits, unitCount, unitsProblem, unitsThen } from "@/lib/units";
 
 const PILLS = [
   { name: "strip", size: 10 },
@@ -12,6 +12,21 @@ const PILLS = [
 ];
 
 describe("box, strip, pill", () => {
+  it("the maker changes the box from 100 to 50: old sales and orders stay right", () => {
+    const now = [
+      { name: "box", size: 50 },
+      { name: "strip", size: 10 },
+      { name: "pill", size: 1 },
+    ];
+    // One "box" only, the one of that day. 150 pills are 1 box and 5 strips, not "1 box, 1 box".
+    expect(formatStock(150, unitsThen({ name: "Box", size: 100 }, now))).toBe("1 Box, 5 strips");
+    expect(unitsThen({ name: "pill", size: 1 }, now)).toEqual([{ name: "pill", size: 1 }]);
+    expect(inUnitsOfNow(300, 100, now)).toEqual({ size: 50, qty: 6 }); // 3 old boxes
+    expect(inUnitsOfNow(320, 100, now)).toEqual({ size: 10, qty: 32 });
+    expect(inUnitsOfNow(100, 50, now)).toEqual({ size: 50, qty: 2 }); // nothing changed
+    expect(inUnitsOfNow(75, 50, now)).toEqual({ size: 1, qty: 75 });
+    expect(inUnitsOfNow(300, 100, [{ name: "pill", size: 1 }])).toEqual({ size: 1, qty: 300 });
+  });
   it("shows the stock in words", () => {
     expect(formatStock(345, PILLS)).toBe("3 boxes, 4 strips, 5 pills");
     expect(formatStock(345 - 24, PILLS)).toBe("3 boxes, 2 strips, 1 pill");

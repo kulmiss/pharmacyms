@@ -11,7 +11,7 @@ import { Alert, Checkbox, Empty, Field, Input, LinkButton, PageHeader, Skeleton 
 import type { ApiData } from "@/lib/api-types";
 import { errorText, fetcher } from "@/lib/client";
 import { useFresh } from "@/lib/use-fresh";
-import { formatStock } from "@/lib/units";
+import { formatStock, inUnitsOfNow, unitsThen } from "@/lib/units";
 import { SupplierPick } from "@/modules/buying/ui/supplier-pick";
 import { newLine, ReceiveForm, type Line } from "@/modules/stock/ui/receive-form";
 import type { GET as OrderGet } from "@/app/api/v1/orders/[id]/route";
@@ -68,17 +68,15 @@ function Receive() {
   );
 }
 
-/** What did not come yet, in the unit of the order. When that does not fit, in the smallest unit. */
+/** What did not come yet, in the unit of the order. When that does not fit, or is not there any more, in another. */
 function openLines(o: Order): Line[] {
   return o.lines.flatMap((l) => {
     const left = l.qty * l.unitSize - l.gotBase;
     if (left <= 0) return [];
-    const fits = left % l.unitSize === 0;
-    const small = l.product.units.at(-1)!.size;
-    const size = fits ? l.unitSize : small;
+    const { size, qty } = inUnitsOfNow(left, l.unitSize, l.product.units);
     return newLine(l.product, {
       size,
-      qty: String(left / size),
+      qty: String(qty),
       cost: l.cost === null ? "" : String(Math.round((l.cost / l.unitSize) * size * 1000) / 1000),
     });
   });
@@ -153,7 +151,10 @@ function Form({ order }: { order?: Order }) {
               Here already:{" "}
               {came
                 .slice(0, 5)
-                .map((l) => `${l.name} ${formatStock(l.gotBase, l.product.units)}`)
+                .map(
+                  (l) =>
+                    `${l.name} ${formatStock(l.gotBase, unitsThen({ name: l.unitName, size: l.unitSize }, l.product.units))}`,
+                )
                 .join(", ")}
               {came.length > 5 && ` and ${came.length - 5} more`}.{" "}
               <Link href={`/buying/orders/${order!.order.id}`} className="font-medium underline">

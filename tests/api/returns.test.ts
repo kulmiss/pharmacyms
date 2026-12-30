@@ -189,6 +189,28 @@ describe("returns", () => {
     expect((await back(id, b, 1, twice)).status).toBe(400);
     expect(await cashIn(b)).toBe(122);
   });
+  it("a strip had 10 pills on the day of the sale, and has 5 now: the window asks for one kind of strips", async () => {
+    const b = await box();
+    const p = await product();
+    const id = await sell(b, p, 2);
+    const got = (await call(owner, "GET", `/products/${p}`)).data.product;
+    const { units, updatedAt } = got as {
+      units: { id: string; name: string; size: number; price: number }[];
+      updatedAt: string;
+    };
+    const changed = await call(owner, "PUT", `/products/${p}`, {
+      product: {
+        name: got.name,
+        units: units.map((u) => ({ id: u.id, name: u.name, price: u.price, size: u.name === "strip" ? 5 : 1 })),
+      },
+      seen: updatedAt,
+    });
+    expect(changed.status, JSON.stringify(changed.data)).toBe(200);
+    expect((await info(id)).lines[0].units).toEqual([
+      { name: "strip", size: 10 },
+      { name: "pill", size: 1 },
+    ]);
+  });
   it("two workers take the same thing back at the same moment: only one can", async () => {
     const [b, p] = [await box(), await product()];
     const id = await sell(b, p);

@@ -23,7 +23,8 @@ import {
 } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { api, errorText, fetcher } from "@/lib/client";
-import { formatStock, unitCount } from "@/lib/units";
+import { roundTo } from "@/lib/money";
+import { formatStock, inUnitsOfNow, unitCount, unitsThen } from "@/lib/units";
 import { ORDER_STATUS } from "@/modules/buying/rules";
 import { OrderForm, orderLine } from "@/modules/buying/ui/order-form";
 import type { GET as OrderGet } from "@/app/api/v1/orders/[id]/route";
@@ -71,7 +72,7 @@ export default function OrderPage() {
         if (!l.gotBase) return "–";
         return (
           <span className={l.gotBase < all ? "text-amber-600" : "text-emerald-600"}>
-            {formatStock(l.gotBase, l.product.units)}
+            {formatStock(l.gotBase, unitsThen({ name: l.unitName, size: l.unitSize }, l.product.units))}
           </span>
         );
       },
@@ -143,13 +144,12 @@ export default function OrderPage() {
             supplierId: o.supplierId,
             note: o.note,
             seen: lines[0]?.id,
-            lines: lines.map((l) =>
-              orderLine(l.product, {
-                size: l.unitSize,
-                qty: String(l.qty),
-                cost: l.cost === null ? "" : String(l.cost),
-              }),
-            ),
+            // The box of the order can be gone: the maker changed it. Then the same number of pills in the box of now.
+            lines: lines.map((l) => {
+              const { size, qty } = inUnitsOfNow(l.qty * l.unitSize, l.unitSize, l.product.units);
+              const cost = l.cost === null ? "" : String(roundTo((l.cost / l.unitSize) * size, 3));
+              return orderLine(l.product, { size, qty: String(qty), cost });
+            }),
           }}
           onSaved={() => {
             setChange(false);
