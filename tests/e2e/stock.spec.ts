@@ -360,3 +360,37 @@ test("a tap on a number and a new number: the old one goes away", async ({ brows
   await expect(see(page, "This is a barcode, not a number.")).toBeVisible();
   await expect(boxes).toHaveValue("5");
 });
+
+// Bug: on slow internet the last counted number was still on its way (or did not save at all) when the person pressed
+// "Yes". The count was closed without it, and the stock stayed wrong.
+test("count: the last number is saved before the count is sent", async ({ browser }) => {
+  const shelf = `W${unique()}`;
+  const p = await newProduct({ shelf });
+  await receive(p.id);
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto("/stock/counts");
+  await page.getByRole("button", { name: "Start a count" }).click();
+  await page.getByLabel("Shelf place").fill(shelf);
+  await page.getByRole("dialog").getByRole("button", { name: "Start" }).click();
+  const box = page.getByLabel(`${p.name}: boxes`).filter({ visible: true });
+  let internet = false;
+  await page.route("**/api/v1/stock/counts/*/lines", async (r) => {
+    if (!internet) return r.abort();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await r.continue();
+  });
+  const yes = async () => {
+    await page.getByRole("button", { name: "Yes, change the stock" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Yes, change the stock" }).click();
+  };
+  await box.fill("2");
+  await yes();
+  await expect(page.getByText("A number is not saved yet.")).toBeVisible();
+  await expect(box).toHaveValue("2");
+  internet = true;
+  await box.fill("1");
+  await yes();
+  await expect(see(page, "Done")).toBeVisible();
+  const batch = await testDb.batch.findFirstOrThrow({ where: { productId: p.id } });
+  expect(batch.qty).toBe(100);
+});
