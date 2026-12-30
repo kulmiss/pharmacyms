@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import useSWR from "swr";
@@ -10,10 +10,11 @@ import { Empty, PageHeader, Skeleton } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { errorText, fetcher } from "@/lib/client";
 import { roundTo } from "@/lib/money";
+import { readPicked } from "@/modules/buying/picked";
 import { OrderForm, orderLine } from "@/modules/buying/ui/order-form";
 import type { GET as BuyGet } from "@/app/api/v1/stock/buy/route";
 
-/** ?supplier= the supplier is picked already. ?buy=id,id products from the page "What to buy". */
+/** ?supplier= the supplier is picked already. ?buy=picked = the products that were picked in "What to buy". */
 export default function NewOrderPage() {
   return (
     <Suspense>
@@ -27,16 +28,17 @@ function NewOrder() {
   const { can, money } = useApp();
   const router = useRouter();
   const { branchId, box } = useWorkBranch();
-  const [ids] = useState(() => new Set((q.get("buy") ?? "").split(",").filter(Boolean)));
+  const buy = !!q.get("buy");
   const { data, error } = useSWR<ApiData<typeof BuyGet>>(
-    ids.size && branchId ? `/stock/buy?branchId=${branchId}` : null,
+    buy && branchId ? `/stock/buy?branchId=${branchId}` : null,
     fetcher,
     { revalidateOnFocus: false },
   );
   if (!can("buying.manage"))
     return <Empty title="You are not allowed to open this page" text="Please ask your manager." />;
+  const ids = data && readPicked();
   const lines = data?.products
-    .filter((p) => ids.has(p.id))
+    .filter((p) => ids!.has(p.id))
     .map((p) =>
       orderLine(p, {
         qty: String(Math.ceil(p.buy / p.units[0].size)),
@@ -56,7 +58,7 @@ function NewOrder() {
       </div>
       {error ? (
         <Empty title="The products did not load" text={errorText(error)} />
-      ) : ids.size && !lines ? (
+      ) : buy && !lines ? (
         <Skeleton rows={6} />
       ) : (
         <OrderForm

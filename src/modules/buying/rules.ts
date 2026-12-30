@@ -40,6 +40,7 @@ const amount = z
   .positive("Please type how much.")
   .max(MAX_MONEY, "This is too much money.");
 
+export const MAX_ORDER_LINES = 1000;
 export const OrderInput = z.object({
   branchId: z.string().nullish(),
   supplierId: z.string({ message: "Please pick a supplier." }).min(1, "Please pick a supplier."),
@@ -54,7 +55,7 @@ export const OrderInput = z.object({
       }),
     )
     .min(1, "Please add at least one product.")
-    .max(1000, "1,000 lines at most."),
+    .max(MAX_ORDER_LINES, "1,000 lines at most."),
 });
 
 export const PAY_KINDS = { CASH: "Cash", MOBILE: "Mobile money", BANK: "Bank" } as const;

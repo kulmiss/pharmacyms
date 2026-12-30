@@ -1,4 +1,6 @@
+import { randomUUID } from "crypto";
 import { test, expect } from "./fixtures";
+import { testDb } from "../api/db";
 import { call, login } from "../api/helpers";
 import { loginAs, noSideScroll, PHONES, see, scan } from "./helpers";
 
@@ -234,4 +236,63 @@ test("the prices of a delivery with very many lines: search one, correct it, the
   const d = (await call(manager, "GET", `/deliveries/${r.data.delivery.id}`)).data.delivery;
   expect(d.total).toBe(6002.5);
   expect(d.lines.filter((l: { cost: number }) => l.cost !== 5)).toMatchObject([{ batchNo: "M1077", cost: 7.5 }]);
+});
+
+// Bug: a worker typed the new price of the supplier for a box, then picked "strip". The old price came back.
+test("another unit in a delivery keeps the price that was typed", async ({ browser }) => {
+  const p = await newProduct();
+  const first = await call(await login(PHONES.manager), "POST", "/deliveries", {
+    kind: "START",
+    lines: [{ productId: p.id, unitSize: 100, qty: 1, cost: 40, expiry: "2099-01-31" }],
+  });
+  expect(first.status).toBe(200);
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto("/stock/receive");
+  await scan(page, p.name);
+  const [unit, cost] = [page.getByLabel("Unit"), page.getByLabel(/^Buying price for 1/)];
+  await expect(cost).toHaveValue("40");
+  await unit.selectOption("strip");
+  await expect(cost).toHaveValue("4");
+  await unit.selectOption("box");
+  await expect(cost).toHaveValue("40");
+  await cost.fill("60");
+  await unit.selectOption("strip");
+  await expect(cost).toHaveValue("6");
+});
+
+// Bug: the picked products were in the address of the page. With more than 600 the address was too long: an empty page.
+test("an order with 700 products from What to buy", async ({ browser }) => {
+  const tag = `Many ${unique()}`;
+  const rows = Array.from({ length: 700 }, (_, i) => ({
+    id: randomUUID(),
+    name: `${tag} no ${i}`,
+    searchText: `${tag} no ${i}`.toLowerCase(),
+    lowStock: 10,
+  }));
+  const branches = await testDb.branch.findMany({ select: { id: true } });
+  await testDb.product.createMany({ data: rows });
+  await testDb.productUnit.createMany({
+    data: rows.map((r) => ({ productId: r.id, name: "box", size: 1, price: 5 })),
+  });
+  await testDb.batch.createMany({
+    data: rows.flatMap((r) => branches.map((b) => ({ productId: r.id, branchId: b.id, qty: 0, cost: 2 }))),
+  });
+  try {
+    const page = await loginAs(browser, PHONES.manager);
+    await page.goto("/stock/buy");
+    await page.getByPlaceholder("Search by name").filter({ visible: true }).first().fill(tag);
+    await page.getByLabel("Rows per page").selectOption("100");
+    for (let i = 1; i <= 7; i++) {
+      await page.getByRole("checkbox").filter({ visible: true }).first().check();
+      await expect(page.getByText(`${i * 100} picked`)).toBeVisible();
+      if (i < 7) await page.getByRole("button", { name: "Next" }).click();
+    }
+    await page.getByRole("button", { name: "Make an order" }).click();
+    await expect(see(page, new RegExp(`^700\\. ${tag}`))).toBeVisible();
+    await expect(page.getByLabel("How many")).toHaveCount(700);
+    await page.reload(); // the list stays
+    await expect(page.getByLabel("How many")).toHaveCount(700);
+  } finally {
+    await testDb.product.updateMany({ where: { name: { startsWith: tag } }, data: { active: false } });
+  }
 });

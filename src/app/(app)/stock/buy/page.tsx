@@ -7,10 +7,12 @@ import { ClipboardPen, ShoppingBasket } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { useWorkBranch } from "@/components/branch-pick";
 import { DataTable } from "@/components/data-table";
-import { Button, Empty, PageHeader } from "@/components/ui";
+import { Button, Empty, PageHeader, useToast } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { fetcher } from "@/lib/client";
 import { formatStock, unitCount } from "@/lib/units";
+import { keepPicked } from "@/modules/buying/picked";
+import { MAX_ORDER_LINES } from "@/modules/buying/rules";
 import { fullName } from "@/modules/products/rules";
 import type { GET as BuyGet } from "@/app/api/v1/stock/buy/route";
 
@@ -18,6 +20,7 @@ export default function BuyPage() {
   const { branchId, box } = useWorkBranch();
   const { can, on } = useApp();
   const router = useRouter();
+  const toast = useToast();
   const [picked, setPicked] = useState(new Set<string>());
   const { data } = useSWR<ApiData<typeof BuyGet>>(branchId ? `/stock/buy?branchId=${branchId}` : null, fetcher);
   return (
@@ -34,7 +37,12 @@ export default function BuyPage() {
           <Button
             size="sm"
             icon={<ClipboardPen className="h-4 w-4" />}
-            onClick={() => router.push(`/buying/orders/new?buy=${[...picked].join(",")}`)}
+            onClick={() => {
+              if (picked.size > MAX_ORDER_LINES)
+                return toast.error("One order can have 1,000 products at most. Please pick less.");
+              keepPicked(picked);
+              router.push("/buying/orders/new?buy=picked");
+            }}
           >
             Make an order
           </Button>

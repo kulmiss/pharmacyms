@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { memo, useCallback, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { useLeaveGuard } from "@/components/leave-guard";
@@ -61,8 +61,12 @@ export function OrderForm({
     saved || !lines.length,
     lines.length > (start?.lines?.length ?? 0),
   );
-  const set = (key: string, patch: Partial<OrderLine>) =>
-    setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const set = useCallback(
+    (key: string, patch: Partial<OrderLine>) =>
+      setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l))),
+    [],
+  );
+  const drop = useCallback((key: string) => setLines((all) => all.filter((l) => l.key !== key)), []);
   const toLine = (key: string) => cursorTo(`[data-line="${key}"] [data-field=qty]`);
   const add = async (p: Product) => {
     const there = lines.find((l) => l.product.id === p.id);
@@ -120,79 +124,9 @@ export function OrderForm({
           <p className="py-4 text-center text-sm text-slate-500">Scan or search the products that you want to buy.</p>
         )}
         <ol className="space-y-3">
-          {lines.map((l, i) => {
-            const unit = l.product.units.find((u) => u.size === l.size)!;
-            const together = (typedNumber(l.qty) || 0) * (typedNumber(l.cost, money.decimals) || 0);
-            return (
-              <li
-                key={l.key}
-                data-line={l.key}
-                className="rounded-lg border border-slate-200 p-3 dark:border-slate-700"
-              >
-                <div className="mb-2 flex items-start justify-between gap-2">
-                  <span className="font-medium">
-                    {i + 1}. {fullName(l.product)}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Take ${fullName(l.product)} off the list`}
-                    onClick={() => setLines((all) => all.filter((x) => x.key !== l.key))}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-                <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-4">
-                  <Field label="How many">
-                    <Input
-                      data-field="qty"
-                      inputMode="numeric"
-                      value={l.qty}
-                      onChange={(e) => set(l.key, { qty: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Unit">
-                    <Select
-                      value={l.size}
-                      onChange={(e) => {
-                        const size = Number(e.target.value);
-                        const cost = typedNumber(l.cost, money.decimals);
-                        // The price of another unit: the same price for one pill.
-                        set(l.key, {
-                          size,
-                          cost: cost ? String(roundTo((cost / l.size) * size, money.decimals)) : l.cost,
-                        });
-                      }}
-                    >
-                      {l.product.units.map((u) => (
-                        <option key={u.size} value={u.size}>
-                          {u.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  {seeCost && (
-                    <Field label={`Buying price for 1 ${unit.name}`}>
-                      <Input
-                        data-field="cost"
-                        inputMode="decimal"
-                        value={l.cost}
-                        onChange={(e) => set(l.key, { cost: e.target.value })}
-                      />
-                    </Field>
-                  )}
-                  <span className="pb-2 text-sm text-slate-500">
-                    {l.size > 1 && !!typedNumber(l.qty) && (
-                      <span className="block">
-                        = {unitCount(typedNumber(l.qty)! * l.size, l.product.units.at(-1)!.name)}
-                      </span>
-                    )}
-                    {seeCost && !!together && <span className="block">Together {cash(together)}</span>}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
+          {lines.map((l, i) => (
+            <OrderRow key={l.key} l={l} i={i} set={set} drop={drop} />
+          ))}
         </ol>
       </section>
       <section className="card space-y-3 p-4">
@@ -215,3 +149,84 @@ export function OrderForm({
     </div>
   );
 }
+
+/** One product of the list. memo: with 900 products, each letter that was typed drew all of them again. */
+const OrderRow = memo(function OrderRow({
+  l,
+  i,
+  set,
+  drop,
+}: {
+  l: OrderLine;
+  i: number;
+  set: (key: string, patch: Partial<OrderLine>) => void;
+  drop: (key: string) => void;
+}) {
+  const { can, cash, money } = useApp();
+  const seeCost = can("costs.view");
+  const unit = l.product.units.find((u) => u.size === l.size)!;
+  const together = (typedNumber(l.qty) || 0) * (typedNumber(l.cost, money.decimals) || 0);
+  return (
+    <li data-line={l.key} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <span className="font-medium">
+          {i + 1}. {fullName(l.product)}
+        </span>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={`Take ${fullName(l.product)} off the list`}
+          onClick={() => drop(l.key)}
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-4">
+        <Field label="How many">
+          <Input
+            data-field="qty"
+            inputMode="numeric"
+            value={l.qty}
+            onChange={(e) => set(l.key, { qty: e.target.value })}
+          />
+        </Field>
+        <Field label="Unit">
+          <Select
+            value={l.size}
+            onChange={(e) => {
+              const size = Number(e.target.value);
+              const cost = typedNumber(l.cost, money.decimals);
+              // The price of another unit: the same price for one pill.
+              set(l.key, {
+                size,
+                cost: cost ? String(roundTo((cost / l.size) * size, money.decimals)) : l.cost,
+              });
+            }}
+          >
+            {l.product.units.map((u) => (
+              <option key={u.size} value={u.size}>
+                {u.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {seeCost && (
+          <Field label={`Buying price for 1 ${unit.name}`}>
+            <Input
+              data-field="cost"
+              inputMode="decimal"
+              value={l.cost}
+              onChange={(e) => set(l.key, { cost: e.target.value })}
+            />
+          </Field>
+        )}
+        <span className="pb-2 text-sm text-slate-500">
+          {l.size > 1 && !!typedNumber(l.qty) && (
+            <span className="block">= {unitCount(typedNumber(l.qty)! * l.size, l.product.units.at(-1)!.name)}</span>
+          )}
+          {seeCost && !!together && <span className="block">Together {cash(together)}</span>}
+        </span>
+      </div>
+    </li>
+  );
+});

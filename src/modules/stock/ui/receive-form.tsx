@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { memo, useCallback, useState, type ReactNode } from "react";
 import { Trash2, TrendingUp } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { useLeaveGuard } from "@/components/leave-guard";
@@ -68,8 +68,11 @@ export function ReceiveForm({
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const guard = useLeaveGuard("The delivery is not saved yet.", saved || !lines.length, lines.length > start.length);
-  const set = (key: string, patch: Partial<Line>) =>
-    setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const set = useCallback(
+    (key: string, patch: Partial<Line>) => setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l))),
+    [],
+  );
+  const drop = useCallback((key: string) => setLines((all) => all.filter((l) => l.key !== key)), []);
 
   const add = async (p: Product) => {
     const line = newLine(p);
@@ -151,102 +154,9 @@ export function ReceiveForm({
           </p>
         )}
         <ol className="space-y-3">
-          {lines.map((l, i) => {
-            const unit = l.product.units.find((u) => u.size === l.size)!;
-            const qty = typedNumber(l.qty) || 0;
-            const cost = typedNumber(l.cost, money.decimals) || 0;
-            const lastPrice = l.last === null ? null : roundTo(l.last * l.size, money.decimals);
-            return (
-              <li
-                key={l.key}
-                data-line={l.key}
-                className="rounded-lg border border-slate-200 p-3 dark:border-slate-700"
-              >
-                <div className="mb-2 flex items-start justify-between gap-2">
-                  <span className="font-medium">
-                    {i + 1}. {fullName(l.product)}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Take ${fullName(l.product)} off the list`}
-                    onClick={() => setLines((all) => all.filter((x) => x.key !== l.key))}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-                  <Field label="How many">
-                    <Input
-                      data-field="qty"
-                      inputMode="numeric"
-                      value={l.qty}
-                      onChange={(e) => set(l.key, { qty: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Unit">
-                    <Select
-                      value={l.size}
-                      onChange={(e) => {
-                        const size = Number(e.target.value);
-                        set(l.key, {
-                          size,
-                          ...(l.last !== null ? { cost: String(roundTo(l.last * size, money.decimals)) } : {}),
-                        });
-                      }}
-                    >
-                      {l.product.units.map((u) => (
-                        <option key={u.size} value={u.size}>
-                          {u.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  {seeCost && (
-                    <Field label={`Buying price for 1 ${unit.name}`}>
-                      <Input
-                        data-field="cost"
-                        inputMode="decimal"
-                        value={l.cost}
-                        onChange={(e) => set(l.key, { cost: e.target.value })}
-                      />
-                    </Field>
-                  )}
-                  <Field label="Batch number">
-                    <Input
-                      data-field="batchNo"
-                      value={l.batchNo}
-                      onChange={(e) => set(l.key, { batchNo: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Expiry date">
-                    <ExpiryInput value={l.expiry} onChange={(expiry) => set(l.key, { expiry, noExpiry: false })} />
-                  </Field>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                  {qty > 0 && l.size > 1 && <span>= {unitCount(qty * l.size, l.product.units.at(-1)!.name)}</span>}
-                  {seeCost && qty > 0 && cost > 0 && <span>Together {cash(roundTo(qty * cost, money.decimals))}</span>}
-                  {l.product.kind === "MEDICINE" && !l.expiry && (
-                    <Checkbox
-                      checked={l.noExpiry}
-                      onChange={(noExpiry) => set(l.key, { noExpiry })}
-                      label="It has no expiry date"
-                    />
-                  )}
-                  {seeCost && lastPrice !== null && cost > lastPrice && (
-                    <span className="inline-flex items-center gap-1 font-medium text-amber-600">
-                      <TrendingUp className="h-3.5 w-3.5" /> The price went up. Last time: {cash(lastPrice)}
-                    </span>
-                  )}
-                  {seeCost && !!unit.price && cost > unit.price && (
-                    <span className="font-medium text-red-600">
-                      You sell it for {cash(unit.price)}. That is less than you pay.
-                    </span>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+          {lines.map((l, i) => (
+            <ReceiveRow key={l.key} l={l} i={i} set={set} drop={drop} />
+          ))}
         </ol>
       </section>
       {!seeCost && lines.length > 0 && (
@@ -272,6 +182,108 @@ export function ReceiveForm({
     </div>
   );
 }
+
+/** One product of the list. memo: with 900 products, each letter that was typed drew all of them again. */
+const ReceiveRow = memo(function ReceiveRow({
+  l,
+  i,
+  set,
+  drop,
+}: {
+  l: Line;
+  i: number;
+  set: (key: string, patch: Partial<Line>) => void;
+  drop: (key: string) => void;
+}) {
+  const { can, cash, money } = useApp();
+  const seeCost = can("costs.view");
+  const unit = l.product.units.find((u) => u.size === l.size)!;
+  const qty = typedNumber(l.qty) || 0;
+  const cost = typedNumber(l.cost, money.decimals) || 0;
+  const lastPrice = l.last === null ? null : roundTo(l.last * l.size, money.decimals);
+  return (
+    <li data-line={l.key} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <span className="font-medium">
+          {i + 1}. {fullName(l.product)}
+        </span>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={`Take ${fullName(l.product)} off the list`}
+          onClick={() => drop(l.key)}
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Field label="How many">
+          <Input
+            data-field="qty"
+            inputMode="numeric"
+            value={l.qty}
+            onChange={(e) => set(l.key, { qty: e.target.value })}
+          />
+        </Field>
+        <Field label="Unit">
+          <Select
+            value={l.size}
+            onChange={(e) => {
+              const size = Number(e.target.value);
+              // The last price for the new unit. A price that the worker typed is counted for the new unit.
+              const asLast = !l.cost || cost === lastPrice;
+              const one = asLast ? l.last : cost / l.size;
+              set(l.key, one ? { size, cost: String(roundTo(one * size, money.decimals)) } : { size });
+            }}
+          >
+            {l.product.units.map((u) => (
+              <option key={u.size} value={u.size}>
+                {u.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {seeCost && (
+          <Field label={`Buying price for 1 ${unit.name}`}>
+            <Input
+              data-field="cost"
+              inputMode="decimal"
+              value={l.cost}
+              onChange={(e) => set(l.key, { cost: e.target.value })}
+            />
+          </Field>
+        )}
+        <Field label="Batch number">
+          <Input data-field="batchNo" value={l.batchNo} onChange={(e) => set(l.key, { batchNo: e.target.value })} />
+        </Field>
+        <Field label="Expiry date">
+          <ExpiryInput value={l.expiry} onChange={(expiry) => set(l.key, { expiry, noExpiry: false })} />
+        </Field>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+        {qty > 0 && l.size > 1 && <span>= {unitCount(qty * l.size, l.product.units.at(-1)!.name)}</span>}
+        {seeCost && qty > 0 && cost > 0 && <span>Together {cash(roundTo(qty * cost, money.decimals))}</span>}
+        {l.product.kind === "MEDICINE" && !l.expiry && (
+          <Checkbox
+            checked={l.noExpiry}
+            onChange={(noExpiry) => set(l.key, { noExpiry })}
+            label="It has no expiry date"
+          />
+        )}
+        {seeCost && lastPrice !== null && cost > lastPrice && (
+          <span className="inline-flex items-center gap-1 font-medium text-amber-600">
+            <TrendingUp className="h-3.5 w-3.5" /> The price went up. Last time: {cash(lastPrice)}
+          </span>
+        )}
+        {seeCost && !!unit.price && cost > unit.price && (
+          <span className="font-medium text-red-600">
+            You sell it for {cash(unit.price)}. That is less than you pay.
+          </span>
+        )}
+      </div>
+    </li>
+  );
+});
 
 /** "3 boxes" for a saved line. */
 export const lineCount = (l: { qty: number; unitName: string }) => unitCount(l.qty, l.unitName);
