@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useApp } from "@/components/app-context";
 import { DateBox } from "@/components/date-box";
-import { Button, Field, Input, Modal, useToast } from "@/components/ui";
+import { Button, Field, Input, Modal, SearchBox, useToast } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { api, errorText } from "@/lib/client";
 import { BAD_NUMBER, typedNumber } from "@/lib/money";
@@ -11,6 +11,9 @@ import { SupplierPick } from "./supplier-pick";
 import type { GET as DeliveryGet } from "@/app/api/v1/deliveries/[id]/route";
 
 type Delivery = ApiData<typeof DeliveryGet>["delivery"];
+
+/** The first stock from Excel can have thousands of lines. So many boxes at once would stop the browser. */
+const SHOW = 50;
 
 /** Correct the supplier, the bill number, the last day to pay and the buying prices of a delivery. */
 export function BillForm({
@@ -29,6 +32,9 @@ export function BillForm({
     Object.fromEntries(d.lines.map((l) => [l.id, String(l.cost ?? "")])),
   );
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const word = q.trim().toLowerCase();
+  const found = d.lines.filter((l) => !word || `${l.name} ${l.batchNo}`.toLowerCase().includes(word));
   const total = d.lines.reduce((n, l) => n + l.qty * (typedNumber(cost[l.id], money.decimals) || 0), 0);
   const save = async () => {
     const lines = [];
@@ -36,7 +42,7 @@ export function BillForm({
       const n = typedNumber(cost[l.id], money.decimals);
       if (n === null) return toast.error(`${l.name}: please type the buying price. Type 0 when it was free.`);
       if (Number.isNaN(n)) return toast.error(`${l.name}: ${BAD_NUMBER}`);
-      lines.push({ id: l.id, cost: n });
+      if (n !== l.cost) lines.push({ id: l.id, cost: n });
     }
     setBusy(true);
     try {
@@ -87,8 +93,19 @@ export function BillForm({
         )}
         {d.lines.length > 0 && (
           <>
+            {d.lines.length > SHOW && (
+              <div className="space-y-1">
+                <SearchBox value={q} onChange={setQ} placeholder="Search a product or batch" />
+                {found.length > SHOW && (
+                  <p className="text-xs text-slate-500">
+                    You see {SHOW} of {found.length} lines. Search to find the others.
+                  </p>
+                )}
+                {!found.length && <p className="text-sm text-slate-500">Nothing found.</p>}
+              </div>
+            )}
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {d.lines.map((l) => (
+              {found.slice(0, SHOW).map((l) => (
                 <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
                   <span className="text-sm">
                     <span className="font-medium">{l.name}</span>

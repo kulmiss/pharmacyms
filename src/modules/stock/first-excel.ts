@@ -109,11 +109,13 @@ async function read(file: Buffer) {
     if (price === null) bad("Buying price of unit 1", "Please type the buying price. Type 0 when you do not know it.");
     else if (Number.isNaN(price) || price < 0) bad("Buying price of unit 1", "Please type a clear number.");
     if (problems.length > count || !qty) continue;
+    // In the biggest unit that fits: "12 boxes for 2.50", not "12,000 pills for 0.003". Else nobody could correct it.
+    const { size } = p.units.find((u) => qty % u.size === 0)!;
     out.push({
       productId: p.id,
-      unitSize: 1,
-      qty,
-      cost: Math.round((price! / p.units[0].size) * 1000) / 1000,
+      unitSize: size,
+      qty: qty / size,
+      cost: Math.round((price! / p.units[0].size) * size * 1000) / 1000,
       baseCost: Math.round((price! / p.units[0].size) * 1e6) / 1e6,
       batchNo: get("Batch number").slice(0, 60),
       expiry: expiry as string | null,
@@ -128,7 +130,7 @@ export async function checkFirstStock(file: Buffer) {
   return {
     lines: r.lines.length,
     products: new Set(r.lines.map((l) => l.productId)).size,
-    value: r.lines.reduce((n, l) => n + l.qty * (l.baseCost ?? 0), 0),
+    value: r.lines.reduce((n, l) => n + l.qty * l.unitSize * (l.baseCost ?? 0), 0),
     problems: r.problems.slice(0, 500),
   };
 }

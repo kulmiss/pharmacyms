@@ -203,3 +203,35 @@ test("type a search and click the row at once: the page opens, and Back shows th
     await expect(page.getByPlaceholder(box).filter({ visible: true }).first()).toHaveValue(text);
   }
 });
+
+test("the prices of a delivery with very many lines: search one, correct it, the others stay", async ({ browser }) => {
+  const p = await newProduct();
+  const manager = await login(PHONES.manager);
+  const r = await call(manager, "POST", "/deliveries", {
+    kind: "START",
+    lines: Array.from({ length: 1200 }, (_, i) => ({
+      productId: p.id,
+      unitSize: 100,
+      qty: 1,
+      cost: 5,
+      batchNo: `M${String(i).padStart(4, "0")}`,
+      expiry: "2099-01-31",
+    })),
+  });
+  expect(r.status, JSON.stringify(r.data).slice(0, 300)).toBe(200);
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto(`/stock/deliveries/${r.data.delivery.id}`);
+  await page.getByRole("button", { name: "Correct" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByText("You see 50 of 1200 lines. Search to find the others.")).toBeVisible();
+  await expect(form.getByLabel(/buying price for 1/)).toHaveCount(50);
+  await form.getByLabel("Search a product or batch").fill("m1077");
+  await expect(form.getByLabel(/buying price for 1/)).toHaveCount(1);
+  await form.getByLabel(/buying price for 1/).fill("7.5");
+  await expect(form.getByText("Total 6,002.50 KES")).toBeVisible();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  const d = (await call(manager, "GET", `/deliveries/${r.data.delivery.id}`)).data.delivery;
+  expect(d.total).toBe(6002.5);
+  expect(d.lines.filter((l: { cost: number }) => l.cost !== 5)).toMatchObject([{ batchNo: "M1077", cost: 7.5 }]);
+});

@@ -469,9 +469,44 @@ describe("the first stock from Excel", () => {
     expect(r.map((x) => x.status).sort()).toEqual([200, 409]);
     expect(await qty(p.id, b.id)).toBe(70);
     expect((await batches(p.id))[0].cost).toBeCloseTo(3.333333, 6);
+    // The delivery shows whole boxes when it can, with the price that was typed. So a person can check and correct it.
+    const lines = await testDb.deliveryLine.findMany({ where: { productId: p.id }, orderBy: { batchNo: "asc" } });
+    expect(lines.map((l) => [l.qty, l.unitName, Number(l.cost)])).toEqual([
+      [65, "pill", 3.333],
+      [5, "pill", 3.333],
+    ]);
     expect((await send(stock, good, "")).status).toBe(403);
     await testDb.branch.update({ where: { id: b.id }, data: { active: false } });
     expect((await send(owner, Buffer.from("no excel"), `branchId=${b.id}`)).status).toBe(400);
+  });
+  it("cheap pills: the delivery has boxes, and the price of a box can be corrected exactly", async () => {
+    const p = await product({
+      units: [
+        { name: "box", size: 1000, price: 9 },
+        { name: "strip", size: 10, price: 0.1 },
+        { name: "pill", size: 1, price: 0.01 },
+      ],
+    });
+    const b = await testDb.branch.create({ data: { name: `${tag} Cheap` } });
+    const row = { "Product code": p.id, "Expiry date": "03/2098", "Buying price of unit 1": 2.45 };
+    const f = await file([
+      { ...row, "Number of unit 1": 12, "Batch number": "C1" },
+      { ...row, "Number of unit 2": 3, "Batch number": "C2" },
+    ]);
+    const saved = await send(owner, f, `branchId=${b.id}&save=1`);
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+    const id = saved.data.saved.id;
+    const d = (await call(owner, "GET", `/deliveries/${id}`)).data.delivery;
+    const line = (no: string) => d.lines.find((l: { batchNo: string }) => l.batchNo === no);
+    expect([line("C1").qty, line("C1").unitName, line("C1").cost]).toEqual([12, "box", 2.45]);
+    expect([line("C2").qty, line("C2").unitName]).toEqual([3, "strip"]);
+    expect(await qty(p.id, b.id)).toBe(12_030);
+    expect(d.total).toBe(29.47); // 29.40 + 0.07
+    // Only the lines that changed are sent.
+    const fix = { supplierId: null, billNo: "", dueDate: null, lines: [{ id: line("C1").id, cost: 2.5 }] };
+    expect((await call(owner, "PATCH", `/deliveries/${id}`, fix)).status).toBe(200);
+    expect((await batches(p.id)).map((x) => x.cost).sort()).toEqual([0.00245, 0.0025]);
+    await testDb.branch.update({ where: { id: b.id }, data: { active: false } });
   });
 });
 
