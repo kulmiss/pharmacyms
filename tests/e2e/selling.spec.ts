@@ -397,3 +397,30 @@ test("a double click on Hold and on Open works one time", async ({ browser }) =>
   await expect(page.getByText("opened in another window")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "On hold", exact: true })).toBeVisible();
 });
+
+// Bug: somebody typed the number of boxes and then scanned the next product. The barcode went into the box for the
+// number (12,345 boxes), and in the payment window it was the money of the customer.
+test("a scan while the cursor is in a box for numbers", async ({ browser }) => {
+  const [a, b] = [await newProduct(), await newProduct()];
+  const page = await counter(browser);
+  await add(page, a.name);
+  await page.keyboard.press("F2");
+  await page.keyboard.type("3");
+  await page.keyboard.type(b.barcode);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("cart-line")).toHaveCount(2);
+  await expect(page.getByLabel(`${a.name}: how many`)).toHaveValue("3");
+  await expect(page.getByLabel(`${b.name}: how many`)).toHaveValue("1");
+  // A code that nobody knows: the number stays.
+  await page.getByLabel(`${a.name}: how many`).click();
+  await page.keyboard.type("99999999999");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("No product has the barcode 99999999999.")).toBeVisible();
+  await expect(page.getByLabel(`${a.name}: how many`)).toHaveValue("3");
+  await expect(page.getByTestId("find")).toBeFocused();
+  // In the payment window.
+  await page.keyboard.press("F9");
+  await page.getByTestId("given").fill(b.barcode);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("This is a barcode, not money.");
+});

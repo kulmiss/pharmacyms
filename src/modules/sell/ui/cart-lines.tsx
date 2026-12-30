@@ -1,33 +1,47 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertTriangle, FileText, Minus, Plus, X } from "lucide-react";
 import { Button, Modal, clsx } from "@/components/ui";
 import { expiryState, expiryText, sellOrder } from "@/lib/batches";
 import { formatAmount, typedNumber } from "@/lib/money";
 import { bigFirst, formatStock } from "@/lib/units";
 import { changeLine, removeLine, type LineView } from "../cart";
-import { setCart, type Start } from "../engine";
+import { setCart, useSell, type Start } from "../engine";
+import { scannedIn } from "../search";
 
+type After = {
+  /** A product was scanned while the cursor was in the box for the number. */
+  onScan: (code: string) => void;
+  /** Enter in the box for the number: back to the search box. */
+  onReady: () => void;
+};
 export function CartLines({
   lines,
   today,
   settings,
+  ...more
 }: {
   lines: LineView[];
   today: string;
   settings: Start["settings"];
-}) {
+} & After) {
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800" aria-label="Products in this sale">
       {lines.map((l) => (
-        <Line key={l.line.key} l={l} today={today} settings={settings} />
+        <Line key={l.line.key} l={l} today={today} settings={settings} {...more} />
       ))}
     </ul>
   );
 }
 
 const MAX = 100_000;
-function Line({ l, today, settings }: { l: LineView; today: string; settings: Start["settings"] }) {
+function Line({
+  l,
+  today,
+  settings,
+  onScan,
+  onReady,
+}: { l: LineView; today: string; settings: Start["settings"] } & After) {
   const { line, product: p, unit } = l;
   const [batches, setBatches] = useState(false);
   const change = (patch: Parameters<typeof changeLine>[2]) => setCart((c) => changeLine(c, line.key, patch));
@@ -77,7 +91,14 @@ function Line({ l, today, settings }: { l: LineView; today: string; settings: St
       </div>
       {p && unit && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          <Qty qty={line.qty} onChange={(qty) => change({ qty })} onZero={remove} label={`${p.name}: how many`} />
+          <Qty
+            qty={line.qty}
+            onChange={(qty) => change({ qty })}
+            onZero={remove}
+            onScan={onScan}
+            onReady={onReady}
+            label={`${p.name}: how many`}
+          />
           <div className="flex flex-wrap gap-1" role="group" aria-label="Unit">
             {bigFirst(p.units.filter((u) => u.sell && u.price > 0)).map((u) => (
               <button
@@ -178,13 +199,26 @@ function Qty({
   onChange,
   onZero,
   label,
+  onScan,
+  onReady,
 }: {
   qty: number;
   onChange: (n: number) => void;
   onZero: () => void;
   label: string;
-}) {
+} & After) {
+  const { index } = useSell();
+  const first = useRef(qty); // the number before the person typed here
   const [text, setText] = useState<string | null>(null);
+  // Without this, a scan made 1 box of the last product 12,345 boxes.
+  const ready = () => {
+    const scan = text === null ? null : scannedIn(index, text);
+    setText(null);
+    if (!scan) return;
+    const before = typedNumber(scan.before);
+    onChange(before && Number.isInteger(before) && before > 0 && before <= MAX ? before : first.current);
+    onScan(scan.code);
+  };
   const btn =
     "grid h-8 w-8 place-items-center text-slate-600 hover:bg-slate-100 pointer-coarse:h-9 pointer-coarse:w-10 dark:text-slate-300 dark:hover:bg-slate-800";
   const n = text === null ? qty : typedNumber(text);
@@ -205,13 +239,23 @@ function Qty({
         aria-label={label}
         aria-invalid={wrong || undefined}
         value={text ?? String(qty)}
-        onFocus={(e) => e.target.select()}
+        onFocus={(e) => {
+          first.current = qty;
+          e.target.select();
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          const scanned = text !== null && scannedIn(index, text);
+          e.currentTarget.blur(); // this does ready(), one time
+          if (!scanned) onReady();
+        }}
         onChange={(e) => {
           setText(e.target.value);
           const v = typedNumber(e.target.value);
           if (v && Number.isInteger(v) && v > 0 && v <= MAX) onChange(v);
         }}
-        onBlur={() => setText(null)}
+        onBlur={ready}
         className={clsx(
           "h-8 w-12 border-x border-slate-300 bg-transparent text-center text-sm font-semibold outline-none focus:bg-brand-50 pointer-coarse:h-9 pointer-coarse:text-base dark:border-slate-700 dark:focus:bg-slate-800",
           wrong && "text-red-600",

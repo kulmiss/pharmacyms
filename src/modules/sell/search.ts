@@ -25,6 +25,18 @@ export function makeIndex(products: CounterProduct[]): Index {
   return { list, byId: new Map(list.map((p) => [p.id, p])), byBarcode, words };
 }
 
+/**
+ * The cursor was in a box for numbers when somebody scanned a product: the barcode is in that box now.
+ * before = what was typed there before the scan. null = no barcode, only a number.
+ */
+export function scannedIn(index: Index, text: string): { before: string; code: string } | null {
+  const t = text.trim();
+  for (let i = 0; t.length - i >= SHORTEST_CODE; i++)
+    if (index.byBarcode.has(t.slice(i))) return { before: t.slice(0, i), code: t.slice(i) };
+  return /^\d{8,}$/.test(t) ? { before: "", code: t } : null;
+}
+const SHORTEST_CODE = 7; // a shorter one can be a real number
+
 /** What the worker most likely means comes first. */
 export function searchCounter(index: Index, q: string, max = 30): CounterProduct[] {
   const code = index.byBarcode.get(q.trim());

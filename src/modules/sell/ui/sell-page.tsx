@@ -338,6 +338,19 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
   }, [keys, pay, openWindow, s.hold, s.discounts]);
   useEffect(focus, [focus]);
 
+  const scan = (code: string) => {
+    const hit = index.byBarcode.get(code);
+    if (hit) {
+      const unit = hit.product.units.find((u) => u.size === hit.size && u.sell && u.price > 0);
+      add(hit.product, (unit ?? unitOf(hit.product))?.size ?? hit.size);
+      if (s.scanner) beep("ok");
+    } else {
+      beep("error");
+      setWrongCode(code);
+      setQ("");
+      focus();
+    }
+  };
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const text = e.currentTarget.value;
     const units = pick ? pick.units.filter((u) => u.sell && u.price > 0).sort((a, b) => b.size - a.size) : [];
@@ -357,16 +370,8 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
     } else if (e.key === "Escape" && text) setQ("");
     else if (e.key === "Enter") {
       if (!text.trim()) return;
-      const code = index.byBarcode.get(text.trim());
-      if (code) {
-        const unit = code.product.units.find((u) => u.size === code.size && u.sell && u.price > 0);
-        add(code.product, (unit ?? unitOf(code.product))?.size ?? code.size);
-        if (s.scanner) beep("ok");
-      } else if (s.scanner && /^\d{6,}$/.test(text.trim())) {
-        beep("error");
-        setWrongCode(text.trim());
-        setQ("");
-      } else if (pick && marked) add(pick, marked);
+      if (index.byBarcode.has(text.trim()) || (s.scanner && /^\d{6,}$/.test(text.trim()))) scan(text.trim());
+      else if (pick && marked) add(pick, marked);
     } else return;
     e.preventDefault();
   };
@@ -502,7 +507,7 @@ function Counter({ start, shift }: { start: Start; shift: LocalShift }) {
           ) : (
             <>
               <div className="lg:max-h-[calc(100dvh-var(--head)-21rem)] lg:overflow-y-auto">
-                <CartLines lines={view.lines} today={today} settings={s} />
+                <CartLines lines={view.lines} today={today} settings={s} onScan={scan} onReady={focus} />
               </div>
               <div className="space-y-1 border-t border-slate-200 px-3 py-2.5 text-sm dark:border-slate-800">
                 {(money.discount > 0 || (money.tax > 0 && !s.tax.inside)) && <Sum a="Sum" b={cash(money.subtotal)} />}

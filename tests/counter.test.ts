@@ -16,7 +16,7 @@ import {
   type Rules,
 } from "@/modules/sell/cart";
 import { receiptHtml, type ReceiptData, type ReceiptLook } from "@/modules/sell/receipt";
-import { distance, makeIndex, sameMedicine, searchCounter } from "@/modules/sell/search";
+import { distance, makeIndex, sameMedicine, scannedIn, searchCounter } from "@/modules/sell/search";
 import { searchTextOf } from "@/modules/products/rules";
 import type { CounterProduct } from "@/modules/sales/counter-types";
 
@@ -176,12 +176,25 @@ describe("payment", () => {
     for (const bad of ["", "0", "-1", "x"]) expect(payPlan(10, [place(bad)], "", 2).problem, bad).toContain("how much");
     expect(payPlan(10, [place("1.005")], "", 2).problem).toContain("after the dot");
     expect(payPlan(10, [], "x", 2).problem).toContain("clear number");
+    // Bug: a scan in the box for the cash finished the sale: "the customer gave 5,901,234,123,457".
+    expect(payPlan(10, [], "5901234123457", 2).problem).toContain("barcode");
+    expect(payPlan(10, [], "1000", 2).problem).toBeNull();
+    expect(payPlan(90_000, [], "50,000,000", 0).problem).toBeNull(); // countries with very big numbers
   });
   it("ideas for round sums", () => {
     expect(cashIdeas(26.8)).toEqual([30, 40, 50, 100]);
     expect(cashIdeas(100).every((x) => x > 100)).toBe(true);
     expect(cashIdeas(0)).toEqual([]);
   });
+});
+
+it("finds a barcode that was scanned into the box for the number", () => {
+  const p = product("Painex", { units: [{ name: "box", size: 10, price: 5, sell: true, barcode: "5901234123457" }] });
+  const index = makeIndex([p]);
+  expect(scannedIn(index, "5901234123457")).toEqual({ before: "", code: "5901234123457" });
+  expect(scannedIn(index, "35901234123457")).toEqual({ before: "3", code: "5901234123457" });
+  expect(scannedIn(index, "12345678")).toEqual({ before: "", code: "12345678" });
+  for (const n of ["", "3", "100000"]) expect(scannedIn(index, n)).toBeNull();
 });
 
 describe("the receipt", () => {

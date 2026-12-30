@@ -4,8 +4,8 @@ import { Banknote, Landmark, Smartphone, X } from "lucide-react";
 import { Alert, Button, Field, Input, Modal, clsx, useToast } from "@/components/ui";
 import { errorText } from "@/lib/client";
 import { formatAmount, formatMoney, typedNumber } from "@/lib/money";
-import { cashIdeas, payPlan, type CartView, type PlacePay } from "../cart";
-import { finishSale, newId, sellState, SoldAlready, type Start } from "../engine";
+import { cashIdeas, payPlan, SCANNED, type CartView, type PlacePay } from "../cart";
+import { finishSale, newId, sellState, SoldAlready, useSell, type Start } from "../engine";
 import type { SavedReceipt } from "../idb";
 
 /** Enter in a text box does the main thing of the window. */
@@ -37,6 +37,7 @@ export function PayWindow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
+  const { index } = useSell();
   const plan = payPlan(money.total, places, given, decimals);
   const show = (n: number) => formatMoney(n, s.money);
   const all = [
@@ -62,6 +63,7 @@ export function PayWindow({
 
   const finish = async () => {
     if (busy) return;
+    if (plan.cash > 0 && index.byBarcode.has(given.trim())) return setError(SCANNED);
     if (plan.problem) return setError(plan.problem);
     setBusy(true);
     setError(null);

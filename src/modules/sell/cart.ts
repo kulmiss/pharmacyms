@@ -186,6 +186,7 @@ export type PayPlan = {
   change: number;
   problem: string | null;
 };
+export const SCANNED = "This is a barcode, not money. Please type how much the customer gives.";
 /** Mobile money and bank have their own numbers. Cash always takes the rest, so the sum is always right. */
 export function payPlan(total: number, places: PlacePay[], givenText: string, decimals: number): PayPlan {
   const unit = 10 ** decimals;
@@ -207,6 +208,8 @@ export function payPlan(total: number, places: PlacePay[], givenText: string, de
   const given = cash > 0 ? (typed ?? cash) : 0;
   if (cash > 0 && !Number.isFinite(given)) problem ??= "Please type a clear number for the cash.";
   else if (cash > 0 && given < cash) problem ??= "The cash is not enough.";
+  // Somebody scanned a product here. Nobody gives a thousand times too much.
+  else if (given >= 10_000_000 && given > cash * 1000) problem ??= SCANNED;
   return { placed, cash: Math.max(0, cash), given, change: cash > 0 ? Math.max(0, whole(given - cash)) : 0, problem };
 }
 
