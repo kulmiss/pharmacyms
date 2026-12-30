@@ -16,8 +16,11 @@ export const STOCK_SORTS = {
   value: sql`x.value`,
 };
 
-/** Is this product low in this branch? Only when the branch has (or had) it. */
-const LOW = sql`(coalesce(pl."lowStock", p."lowStock") > 0 AND b.qty <= coalesce(pl."lowStock", p."lowStock"))`;
+/**
+ * Is this product low in this branch? Only when the branch has (or had) it. Never for a product or a branch that is
+ * turned off: nobody buys for them. The report and the alerts count the same way.
+ */
+const LOW = sql`(p.active AND br.active AND coalesce(pl."lowStock", p."lowStock") > 0 AND b.qty <= coalesce(pl."lowStock", p."lowStock"))`;
 
 type StockRow = {
   id: string;
@@ -66,6 +69,7 @@ export async function stockList(o: {
              min(b.expiry) AS expiry, coalesce(bool_or(${LOW}), false) AS low, coalesce(bool_or(b.below), false) AS below,
              count(b."productId") > 0 AS carried
       FROM "Product" p LEFT JOIN per b ON b."productId" = p.id
+      LEFT JOIN "Branch" br ON br.id = b."branchId"
       LEFT JOIN "ProductPlace" pl ON pl."productId" = p.id AND pl."branchId" = b."branchId"
       WHERE true ${found ? sql`AND p.id IN (${join(found)})` : empty} ${o.group ? sql`AND p."groupName" = ${o.group}` : empty}
       GROUP BY p.id

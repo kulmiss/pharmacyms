@@ -368,6 +368,19 @@ describe("between branches", () => {
 });
 
 describe("expiry, low stock and what to buy", () => {
+  it("a branch or a product that is turned off is not low: nobody buys for it", async () => {
+    const made = await call(owner, "POST", "/branches", { name: `Closed ${tag}` });
+    const closed = made.data.branch.id as string;
+    const [p, off] = [await product({ lowStock: 400 }), await product({ lowStock: 400 })];
+    await receive(owner, [line(p.id)], { branchId: closed });
+    await receive(owner, [line(off.id)], { branchId: main });
+    const low = async (x: { name: string }) =>
+      (await call(owner, "GET", `/stock?show=low&q=${encodeURIComponent(x.name)}&page=1`)).data.total as number;
+    expect([await low(p), await low(off)]).toEqual([1, 1]);
+    expect((await call(owner, "PATCH", `/branches/${closed}`, { active: false })).status).toBe(200);
+    expect((await call(owner, "PATCH", `/products/${off.id}`, { active: false })).status).toBe(200);
+    expect([await low(p), await low(off)]).toEqual([0, 0]);
+  });
   it("the lists", async () => {
     const day = (d: number) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
     const p = await product({ lowStock: 400 });
