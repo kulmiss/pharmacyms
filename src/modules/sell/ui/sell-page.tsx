@@ -101,6 +101,11 @@ function Page() {
     return (
       <Empty title="This computer is turned off for selling" text="A manager can turn it on again: Sales, Computers." />
     );
+  // A computer that did not ask the server since the update does not know it yet: that is not "closed".
+  if (start.branchOpen === false)
+    return (
+      <Empty title={`The branch ${start.branch.name} is turned off`} text="The owner can turn it on again: Branches." />
+    );
   if (!start.rightBranch)
     return (
       <Empty

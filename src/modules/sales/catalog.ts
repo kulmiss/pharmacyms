@@ -100,6 +100,8 @@ export async function counterStart(reg: Register, user: CurrentUser) {
     now: new Date().toISOString(),
     register: { id: reg.id, letter: reg.letter, name: reg.name, active: reg.active, lastNumber: reg.lastNumber },
     branch: { id: branch.id, name: branch.name, address: branch.address, phone: branch.phone },
+    /** false = the owner closed this branch: nobody sells here. */
+    branchOpen: branch.active,
     /** A worker of another branch can not sell here. */
     rightBranch: user.allBranches || user.branchId === reg.branchId,
     worker: {

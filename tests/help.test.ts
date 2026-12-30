@@ -41,6 +41,18 @@ describe("Help guide", () => {
     expect(ids("owner", (f) => f !== "watchdog")).not.toContain("watchdog");
   });
 
+  it("the words that the search box gives as an example find something", () => {
+    const page = readFileSync("src/app/(app)/help/page.tsx", "utf8");
+    const words = /Search the help, like: ([^"]+)"/.exec(page)![1].split(", ");
+    expect(words.length).toBeGreaterThan(1);
+    for (const r of READY_ROLES)
+      for (const w of words)
+        expect(
+          topicsFor(viewer(r.key)).some((t) => topicText(t).includes(w)),
+          `${r.key}: ${w}`,
+        ).toBe(true);
+  });
+
   it("topic ids are unique and search text has the words", () => {
     expect(new Set(HELP_TOPICS.map((t) => t.id)).size).toBe(HELP_TOPICS.length);
     expect(topicText(HELP_TOPICS.find((t) => t.id === "login")!)).toContain("forgot password");

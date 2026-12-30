@@ -46,7 +46,11 @@ export async function saveSale(reg: Register, worker: CurrentUser, data: SaleDat
   const old = await db.sale.findUnique({ where: { id: data.id } });
   if (old) return sameSale(old, bodyHash, productIds);
 
-  const [s, features] = await Promise.all([getSettings(), getFeatures()]);
+  const [s, features, branch] = await Promise.all([
+    getSettings(),
+    getFeatures(),
+    db.branch.findUniqueOrThrow({ where: { id: reg.branchId }, select: { active: true, name: true } }),
+  ]);
   const { decimals } = s.pharmacy;
   const money = moneyOf(s);
   if (!can(worker, "sales.sell")) wrong(403, "You are not allowed to sell.", `${worker.name} is not allowed to sell.`);
@@ -59,6 +63,7 @@ export async function saveSale(reg: Register, worker: CurrentUser, data: SaleDat
   if (!worker.allBranches && worker.branchId !== reg.branchId)
     wrong(403, "This computer belongs to another branch.", `${worker.name} works in another branch.`);
   if (!reg.active) wrong(403, "This computer is turned off for selling. Please ask your manager.");
+  if (!branch.active) wrong(403, `The branch ${branch.name} is turned off. Nobody can sell here.`);
 
   const products = new Map(
     (await db.product.findMany({ where: { id: { in: productIds } }, include: { units: true } })).map((p) => [p.id, p]),

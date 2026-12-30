@@ -343,6 +343,19 @@ test("a manager closes a forgotten shift, and turns a computer off", async ({ br
   await expect(page.getByText("This computer is turned off for selling")).toBeVisible();
 });
 
+test("a branch that is turned off: the selling page says it", async ({ browser }) => {
+  const page = await counter(browser);
+  // The answer of the server for a closed branch. The real branch stays open: the other tests sell in it.
+  await page.route("**/api/v1/sell/start", async (r) => {
+    const res = await r.fetch();
+    const data = await res.json();
+    await r.fulfill({ response: res, json: { ...data, start: { ...data.start, branchOpen: false } } });
+  });
+  await page.reload();
+  await expect(page.getByText("The branch Main Street is turned off")).toBeVisible();
+  await expect(page.getByPlaceholder(/scan/i)).toHaveCount(0);
+});
+
 test("slow internet: a new computer waits for the list of branches", async ({ browser }) => {
   const page = await loginAs(browser, PHONES.owner);
   let letIn = () => {};

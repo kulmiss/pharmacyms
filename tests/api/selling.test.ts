@@ -592,6 +592,42 @@ describe("the lists", () => {
   });
 });
 
+it("a branch that is turned off cannot sell, but what it sold without internet still arrives", async () => {
+  const made = await call(owner, "POST", "/branches", { name: `Closed ${tag}` });
+  expect(made.status, JSON.stringify(made.data)).toBe(200);
+  const id = made.data.branch.id as string;
+  const got = (await call(owner, "POST", "/sell/register", { name: "x", branchId: id })).data;
+  const head = { "x-register": got.register.id, "x-register-secret": got.secret };
+  const me = (await call(owner, "GET", "/auth/me")).data.user.id as string;
+  const event = (type: string, data: object) =>
+    call(owner, "POST", "/sell/event", { type, data: { at: now(), worker: { id: me, token: "" }, ...data } }, head);
+  const box = randomUUID();
+  expect((await event("open", { id: box, openCash: 0 })).status).toBe(200);
+  const p = await product([]);
+  await call(owner, "POST", "/deliveries", {
+    kind: "START",
+    branchId: id,
+    lines: [{ productId: p, unitSize: 1, qty: 50, cost: 0.6, batchNo: "C", expiry: GOOD }],
+  });
+  const r = { letter: got.register.letter, n: 0 } as Reg;
+  const one = (more: object = {}) => ({
+    ...sale(r, [{ productId: p, unitSize: 1, qty: 1 }], { shiftId: box }),
+    worker: { id: me, token: "" },
+    ...more,
+  });
+  const ok = await event("sale", one());
+  expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+  expect((await call(owner, "PATCH", `/branches/${id}`, { active: false })).status).toBe(200);
+  const no = await event("sale", one());
+  expect(no.status).toBe(403);
+  expect(no.data.error).toContain("is turned off. Nobody can sell here.");
+  const begin = (await call(owner, "GET", "/sell/start", undefined, head)).data.start;
+  expect(begin.branchOpen).toBe(false);
+  const late = await event("sale", one({ offline: true }));
+  expect(late.status, JSON.stringify(late.data)).toBe(200);
+  expect(late.data.sale.problem).toBe(true);
+});
+
 describe("things from a computer without internet", () => {
   const lock = async () => (await start(reg)).settings.lock as string;
   const problem = async (id: string) => (await saved(id))!.problem;

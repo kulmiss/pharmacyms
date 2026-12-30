@@ -38,7 +38,7 @@ export default function HelpPage() {
       <SearchBox
         value={q}
         onChange={setQ}
-        placeholder="Search the help, like: password, scan, refund"
+        placeholder="Search the help, like: password, phone, search"
         className="mb-5"
       />
       {shown.length === 0 && (
