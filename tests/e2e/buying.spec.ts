@@ -140,7 +140,7 @@ test("pick products in What to buy and make an order", async ({ browser }) => {
   await expect(page.getByLabel("How many")).not.toHaveValue("");
 });
 
-test("slow internet: the order shows what came in, not an old answer from before the save", async ({
+test("slow internet: the order shows what is true now, not an old answer from before the save", async ({
   browser,
   contextOptions,
 }) => {
@@ -157,7 +157,8 @@ test("slow internet: the order shows what came in, not an old answer from before
   await expect(see(page, "Ordered")).toBeVisible();
   await page.waitForTimeout(500); // like a person: this answer is done
 
-  // The page to receive asks for the order again. This answer stays on the way until the products are saved.
+  // The person comes back to this window, so the page asks for the order again. This answer stays on the way until the
+  // order is stopped.
   let arrive = () => {};
   const saved = new Promise<void>((ok) => (arrive = ok));
   let late = 0;
@@ -167,16 +168,15 @@ test("slow internet: the order shows what came in, not an old answer from before
     await saved;
     await route.fulfill({ response: old });
   });
-  await page.getByRole("button", { name: "Receive" }).click();
-  await expect(page.getByLabel("How many")).toHaveValue("5");
-  await page.getByLabel("How many").fill("2");
-  await page.getByLabel("Batch number").fill("SLOW1");
-  await page.getByRole("textbox", { name: "Expiry date" }).fill("03/2099");
-  await page.getByRole("button", { name: "Put in stock" }).click();
-  await expect(page).toHaveURL(new RegExp(`/buying/orders/${id}$`));
-  await expect(page.getByRole("heading", { name: /^Order \d+/ })).toBeVisible();
+  await page.waitForTimeout(5000); // SWR asks at most one time in 5 seconds
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => late).toBe(1);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByLabel("Why?").fill("Too late");
+  await page.getByRole("button", { name: "Yes, stop the order" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
   arrive();
-  await expect(see(page, "A part is here")).toBeVisible();
+  await expect(see(page, "Stopped")).toBeVisible();
   expect(late).toBeGreaterThan(1);
 });
 
@@ -322,20 +322,46 @@ test("the lists of a supplier start fresh in each tab", async ({ browser }) => {
 test("What to buy with two branches: the picks belong to one branch, the new order keeps what is typed", async ({
   browser,
 }) => {
+  const name = `Pickme ${unique()}`;
+  const p = await testDb.product.create({
+    data: {
+      name,
+      searchText: name.toLowerCase(),
+      lowStock: 10,
+      units: { create: { name: "box", size: 1, price: 5 } },
+    },
+  });
+  for (const label of ["Main Street", "Garden Road"]) {
+    const at = await testDb.branch.findFirstOrThrow({ where: { name: label } });
+    await testDb.batch.create({ data: { productId: p.id, branchId: at.id, qty: 0, cost: 2 } });
+  }
   const page = await loginAs(browser, PHONES.owner);
   await page.goto("/stock/buy");
+  await page.getByPlaceholder("Search by name").filter({ visible: true }).first().fill(name);
   const branch = page.getByLabel("Branch");
+  const pick = () =>
+    page
+      .getByRole("row", { name: new RegExp(name) })
+      .getByRole("checkbox")
+      .check();
   await branch.selectOption({ label: "Garden Road" });
-  await page.getByRole("row").nth(1).getByRole("checkbox").check();
+  await pick();
   await expect(page.getByText("1 picked")).toBeVisible();
   await branch.selectOption({ label: "Main Street" });
   await expect(page.getByText("1 picked")).toHaveCount(0);
-  await page.getByRole("row").nth(1).getByRole("checkbox").check();
+  await pick();
   await page.getByRole("button", { name: "Make an order" }).click();
   await page.getByLabel("How many").fill("77");
   await branch.selectOption({ label: "Garden Road" });
   await page.waitForLoadState("networkidle");
   await expect(page.getByLabel("How many")).toHaveValue("77");
+  // In the meantime somebody received it: then the page says why it is not here.
+  await branch.selectOption({ label: "Main Street" });
+  await testDb.batch.updateMany({ where: { productId: p.id }, data: { qty: 100 } });
+  await page.reload();
+  await expect(page.getByText("1 product that you picked is not here")).toBeVisible();
+  await testDb.batch.updateMany({ where: { productId: p.id }, data: { qty: 0 } });
+  await testDb.product.update({ where: { id: p.id }, data: { active: false } });
 });
 
 // Bug: the picked products of one branch were taken out while the list showed another branch.
@@ -348,4 +374,23 @@ test("expiry dates: another branch starts with nothing picked", async ({ browser
   await expect(page.getByText("1 picked")).toBeVisible();
   await branch.selectOption({ label: "Garden Road" });
   await expect(page.getByText("1 picked")).toHaveCount(0);
+});
+
+// Bug: the page of the order was open for some time. A coworker received a part. "Receive" still asked for everything.
+test("receive an order: the numbers are of now, not of the time when the order was opened", async ({ browser }) => {
+  const p = await newProduct();
+  const manager = await login(PHONES.manager);
+  const supplier = await call(manager, "POST", "/suppliers", { name: `Fresh ${unique()}` });
+  const order = await call(manager, "POST", "/orders", {
+    supplierId: supplier.data.supplier.id,
+    lines: [{ productId: p.id, unitSize: 100, qty: 5, cost: 60 }],
+  });
+  const orderId = order.data.order.id as string;
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto(`/buying/orders/${orderId}`);
+  await expect(see(page, "Ordered")).toBeVisible();
+  const part = { productId: p.id, unitSize: 100, qty: 2, cost: 60, batchNo: "F1", expiry: "2099-01-31" };
+  expect((await call(manager, "POST", "/deliveries", { orderId, lines: [part] })).status).toBe(200);
+  await page.getByRole("button", { name: "Receive" }).click();
+  await expect(page.getByLabel("How many")).toHaveValue("3");
 });

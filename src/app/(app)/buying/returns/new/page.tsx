@@ -9,6 +9,7 @@ import { Button, Empty, Field, Input, PageHeader, Select, Skeleton, Textarea, us
 import type { ApiData } from "@/lib/api-types";
 import { api, errorText, fetcher } from "@/lib/client";
 import { BAD_NUMBER, roundTo, typedNumber } from "@/lib/money";
+import { useFresh } from "@/lib/use-fresh";
 import { useFormKey } from "@/lib/use-form-key";
 import { RETURN_REASONS } from "@/modules/buying/rules";
 import { SupplierPick } from "@/modules/buying/ui/supplier-pick";
@@ -33,7 +34,7 @@ function GiveBack() {
   const { branchId, box } = useWorkBranch();
   const deliveryId = q.get("delivery");
   const { data, error } = useSWR<ApiData<typeof DeliveryGet>>(
-    deliveryId ? `/deliveries/${deliveryId}` : null,
+    useFresh(deliveryId && `/deliveries/${deliveryId}`),
     fetcher,
     { revalidateOnFocus: false },
   );

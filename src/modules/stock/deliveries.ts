@@ -39,6 +39,8 @@ export const DeliveryInput = z.object({
   kind: z.enum(["BUY", "START"]).default("BUY"),
   supplierId: z.string().nullish(),
   orderId: z.string().nullish(),
+  /** How many deliveries of the order were on the screen. With two workers, the same boxes came in the stock twice. */
+  seen: z.number().int().optional(),
   billNo: z.string().trim().max(60, "The bill number is too long.").default(""),
   dueDate: dueDay.default(null),
   note: z.string().trim().max(500, "The note is too long (500 letters max).").default(""),
@@ -72,6 +74,8 @@ export async function saveDelivery(user: CurrentUser, data: DeliveryData) {
   const saved = await db.$transaction(
     async (tx) => {
       const order = data.orderId ? await openOrder(tx, data.orderId, branchId) : null;
+      if (order && data.seen !== undefined && data.seen !== (await tx.delivery.count({ where: { orderId: order.id } })))
+        fail(409, "Someone else received products of this order just now. Please open the page again.");
       const supplierId = order?.supplierId ?? (data.supplierId || null);
       if (supplierId) await usableSupplier(tx, supplierId, !order);
       if (supplierId) await lockSupplier(tx, supplierId);

@@ -10,6 +10,7 @@ import { DateBox } from "@/components/date-box";
 import { Alert, Checkbox, Empty, Field, Input, LinkButton, PageHeader, Skeleton } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { errorText, fetcher } from "@/lib/client";
+import { useFresh } from "@/lib/use-fresh";
 import { formatStock } from "@/lib/units";
 import { SupplierPick } from "@/modules/buying/ui/supplier-pick";
 import { newLine, ReceiveForm, type Line } from "@/modules/stock/ui/receive-form";
@@ -29,7 +30,9 @@ export default function ReceivePage() {
 function Receive() {
   const orderId = useSearchParams().get("order");
   const { can } = useApp();
-  const { data, error } = useSWR<Order>(orderId ? `/orders/${orderId}` : null, fetcher, { revalidateOnFocus: false });
+  const { data, error } = useSWR<Order>(useFresh(orderId && `/orders/${orderId}`), fetcher, {
+    revalidateOnFocus: false,
+  });
   if (error && !data) return <Empty title="This order did not open" text={errorText(error)} />;
   if (orderId && !data) return <Skeleton rows={8} />;
   return (
@@ -89,6 +92,7 @@ function Form({ order }: { order?: Order }) {
   const [first, setFirst] = useState(asked && !order);
   const [f, setF] = useState({ supplierId: order?.order.supplierId ?? "", billNo: "", dueDate: "" });
   const [start] = useState(() => (order ? openLines(order) : []));
+  const [deliveries] = useState(order?.deliveries.length);
   const buying = on("buying") && !first;
   const came = order?.lines.filter((l) => l.gotBase) ?? [];
   return (
@@ -104,6 +108,7 @@ function Form({ order }: { order?: Order }) {
                 ? {
                     supplierId: f.supplierId || undefined,
                     orderId: order?.order.id,
+                    seen: deliveries,
                     billNo: f.billNo,
                     dueDate: f.dueDate || null,
                   }

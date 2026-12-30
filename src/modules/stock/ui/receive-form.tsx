@@ -44,7 +44,14 @@ export const newLine = (product: Line["product"], more: Partial<Line> = {}): Lin
   ...more,
 });
 
-type Extra = { kind: "BUY" | "START"; supplierId?: string; orderId?: string; billNo?: string; dueDate?: string | null };
+type Extra = {
+  kind: "BUY" | "START";
+  supplierId?: string;
+  orderId?: string;
+  seen?: number;
+  billNo?: string;
+  dueDate?: string | null;
+};
 
 export function ReceiveForm({
   branchId,

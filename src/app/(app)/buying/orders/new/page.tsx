@@ -6,10 +6,11 @@ import useSWR from "swr";
 import { ChevronLeft } from "lucide-react";
 import { useApp } from "@/components/app-context";
 import { useWorkBranch } from "@/components/branch-pick";
-import { Empty, PageHeader, Skeleton } from "@/components/ui";
+import { Alert, Empty, PageHeader, Skeleton } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { errorText, fetcher } from "@/lib/client";
 import { roundTo } from "@/lib/money";
+import { many } from "@/lib/plural";
 import { readPicked } from "@/modules/buying/picked";
 import { OrderForm, orderLine, type OrderLine } from "@/modules/buying/ui/order-form";
 import type { GET as BuyGet } from "@/app/api/v1/stock/buy/route";
@@ -36,18 +37,19 @@ function NewOrder() {
   );
   // The products come one time. Before, another branch in the box above threw away everything that was typed.
   const [lines, setLines] = useState<OrderLine[]>();
+  const [gone, setGone] = useState(0); // picked, but in the meantime there is enough of it
   useEffect(() => {
     if (!data || lines) return;
     const ids = readPicked();
+    const found = data.products.filter((p) => ids.has(p.id));
+    setGone(ids.size - found.length);
     setLines(
-      data.products
-        .filter((p) => ids.has(p.id))
-        .map((p) =>
-          orderLine(p, {
-            qty: String(Math.ceil(p.buy / p.units[0].size)),
-            cost: p.lastCost === null ? "" : String(roundTo(p.lastCost * p.units[0].size, money.decimals)),
-          }),
-        ),
+      found.map((p) =>
+        orderLine(p, {
+          qty: String(Math.ceil(p.buy / p.units[0].size)),
+          cost: p.lastCost === null ? "" : String(roundTo(p.lastCost * p.units[0].size, money.decimals)),
+        }),
+      ),
     );
   }, [data, lines, money.decimals]);
   if (!can("buying.manage"))
@@ -63,6 +65,12 @@ function NewOrder() {
         </Link>
         <PageHeader title="New order" sub="Write down what you order. You can print it for the supplier." />
       </div>
+      {gone > 0 && (
+        <Alert kind="warn">
+          {many(gone, "product")} that you picked {gone === 1 ? "is" : "are"} not here: there is enough now, or it is
+          ordered already.
+        </Alert>
+      )}
       {error && !lines ? (
         <Empty title="The products did not load" text={errorText(error)} />
       ) : buy && !lines ? (

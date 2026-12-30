@@ -2,6 +2,7 @@
 import { useAddress } from "@/lib/address";
 import useSWR from "swr";
 import { fetcher } from "@/lib/client";
+import { useFresh } from "@/lib/use-fresh";
 import { PageHeader, Skeleton, Tabs } from "@/components/ui";
 import { useApp } from "@/components/app-context";
 import { useLeaveGuard } from "@/components/leave-guard";
@@ -32,7 +33,7 @@ export default function SettingsPage() {
   const { user, can } = useApp();
   // A role can have only the tax right. Then the page shows only that tab.
   const all = can("settings.manage");
-  const { data, mutate } = useSWR<ApiData<typeof SettingsGet>>("/settings", fetcher);
+  const { data, mutate } = useSWR<ApiData<typeof SettingsGet>>(useFresh("/settings"), fetcher);
   const tabs: { key: Tab; label: string }[] = [
     ...(all
       ? ([

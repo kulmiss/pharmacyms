@@ -173,6 +173,18 @@ describe("orders", () => {
     expect([second.status, second.data.error]).toEqual([409, expect.stringContaining("Someone else changed")]);
     expect((await call(manager, "GET", `/orders/${id}`)).data.lines).toHaveLength(2);
   });
+  // Bug: two workers opened "Receive" for the same order. Both saved, and the same boxes were in the stock twice.
+  it("two workers receive the same order: only the first one", async () => {
+    const [s, p] = [await supplier(), await product()];
+    const id = (await order(s, [{ productId: p, unitSize: 100, qty: 5, cost: 60 }])).data.order.id;
+    const answers = await Promise.all([
+      receive([line(p, { qty: 2 })], { orderId: id, seen: 0 }),
+      receive([line(p, { qty: 2 })], { orderId: id, seen: 0 }, stock),
+    ]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+    expect((await batchOf(p)).qty).toBe(200);
+    expect((await receive([line(p)], { orderId: id, seen: 1 })).status).toBe(200);
+  });
   it("correct the bill of one delivery, while the next one of the same order comes in: nobody waits for ever", async () => {
     const [s, p] = [await supplier(), await product()];
     const id = (await order(s, [{ productId: p, unitSize: 100, qty: 5000, cost: 60 }])).data.order.id;
