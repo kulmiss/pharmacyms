@@ -93,6 +93,11 @@ test("order, receive a part, check the bill, pay it, give some back @phone", asy
   await page.getByRole("link", { name: "Give back" }).click();
   await page.getByLabel(/boxes$/).fill("1");
   await expect(page.getByLabel(/The supplier gives us back/)).toHaveValue("60");
+  // Bug: an emptied box was saved as the full 60.
+  await page.getByLabel(/The supplier gives us back/).fill("");
+  await page.getByRole("button", { name: "Give back" }).click();
+  await expect(see(page, "Please type how much the supplier gives back.")).toBeVisible();
+  await page.getByLabel(/The supplier gives us back/).fill("60");
   await page.getByLabel("Why?").selectOption("Broken");
   await noSideScroll(page);
   await page.getByRole("button", { name: "Give back" }).click();

@@ -126,6 +126,9 @@ function Form({
     if (!list.length) return toast.error("Please type how many you give back.");
     const total = typedNumber(f.total, money.decimals);
     if (Number.isNaN(total)) return toast.error(BAD_NUMBER);
+    // Before, an emptied box was saved as the full sum, and nobody saw that number.
+    if (own && total === null)
+      return toast.error("Please type how much the supplier gives back. Type 0 when it is nothing.");
     setBusy(true);
     try {
       await api("/supplier-returns", {
