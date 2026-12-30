@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Banknote, Landmark, Smartphone, X } from "lucide-react";
 import { Alert, Button, Field, Input, Modal, clsx, useToast } from "@/components/ui";
 import { errorText } from "@/lib/client";
-import { formatAmount, formatMoney } from "@/lib/money";
+import { formatAmount, formatMoney, typedNumber } from "@/lib/money";
 import { cashIdeas, payPlan, type CartView, type PlacePay } from "../cart";
 import { finishSale, newId, sellState, SoldAlready, type Start } from "../engine";
 import type { SavedReceipt } from "../idb";
@@ -75,7 +75,7 @@ export function PayWindow({
           kind: p.kind,
           placeId: p.placeId,
           name: p.name,
-          amount: Number(p.amount.replace(",", ".")),
+          amount: typedNumber(p.amount, decimals)!, // as payPlan reads it: "1,000" is a thousand
           number: p.number.trim(),
         })),
       ];

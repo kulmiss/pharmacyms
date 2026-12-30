@@ -63,16 +63,27 @@ export function fromUnitBoxes(boxes: UnitBox[], decimals: number): { units: Unit
   return { units };
 }
 
+/**
+ * Takes one unit out. The others keep their size: a box of 10 strips of 10 pills, without the strip, has 100 pills.
+ * Before, the box had only 10 pills then, and with "Save" the counter took 10 pills for each box.
+ */
+export function withoutUnit(boxes: UnitBox[], i: number): UnitBox[] {
+  const inside = typedNumber(boxes[i].has);
+  return boxes.flatMap((u, j) => {
+    if (j === i) return [];
+    if (j !== i - 1) return [u];
+    const has = typedNumber(u.has);
+    // The last one is now the smallest: nothing is inside it.
+    return [{ ...u, has: i === boxes.length - 1 ? "" : has && inside ? String(has * inside) : u.has }];
+  });
+}
+
 export function UnitsBox({ value, onChange }: { value: UnitBox[]; onChange: (v: UnitBox[]) => void }) {
   const { can, cash, money } = useApp();
   const names = useId();
   const mayPrice = can("prices.manage");
   const set = (i: number, patch: Partial<UnitBox>) => onChange(value.map((u, j) => (j === i ? { ...u, ...patch } : u)));
-  const remove = (i: number) => {
-    const next = value.filter((_, j) => j !== i);
-    // The last one is now the smallest: nothing is inside it.
-    onChange(next.map((u, j) => (j === next.length - 1 ? { ...u, has: "" } : u)));
-  };
+  const remove = (i: number) => onChange(withoutUnit(value, i));
   const done = fromUnitBoxes(value, money.decimals);
   const units = "units" in done ? done.units : null;
   return (

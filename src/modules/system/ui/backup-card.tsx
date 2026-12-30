@@ -143,7 +143,7 @@ function MakeFile({
     >
       <div className="space-y-4">
         <Alert kind="warn">
-          This file holds all customers, all money and all secret keys. Keep it in a safe place, and do not send it to
+          This file holds all sales, all money and all secret keys. Keep it in a safe place, and do not send it to
           anybody.
         </Alert>
         <Field label="A new password for the file" hint="12 letters or numbers, or more. Not your login password.">

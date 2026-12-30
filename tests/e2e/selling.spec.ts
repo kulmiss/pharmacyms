@@ -1,6 +1,7 @@
 // The selling page, used like a real cashier: keyboard, payment, hold, manager, expired products, and no internet.
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
+import { testDb } from "../api/db";
 import { branch, call, login } from "../api/helpers";
 import { countPrints, expectPrinted, loginAs, noSideScroll, PASSWORD, PHONES, see } from "./helpers";
 
@@ -354,4 +355,26 @@ test("slow internet: a new computer waits for the list of branches", async ({ br
   await expect(page.getByRole("button", { name: "Start" })).toBeDisabled();
   letIn();
   await expect(page.getByRole("button", { name: "Start" })).toBeEnabled();
+});
+
+// Bug: "1,000" with mobile money was sent as 1. The window said that all was right, but the sale could not be saved.
+test("1,000 with mobile money is a thousand, the rest is cash", async ({ browser }) => {
+  const p = await newProduct({ qty: 5000 });
+  const page = await counter(browser);
+  await add(page, p.name);
+  await page.getByLabel(`${p.name}: how many`).fill("150");
+  await page.keyboard.press("F9");
+  const box = page.getByRole("dialog");
+  await expect(box.getByTestId("to-pay")).toHaveText("1,650 KES");
+  await box.getByRole("button", { name: "Demo Mobile Money" }).click();
+  await box.getByLabel(/^How much/).fill("1,000");
+  await box.getByLabel("Payment number").fill("QX2");
+  await expect(box.getByText("The rest in cash: 650 KES. The customer gives:")).toBeVisible();
+  await box.getByTestId("finish").click();
+  const number = await paid(page);
+  const sale = await testDb.sale.findFirstOrThrow({ where: { number }, include: { payments: true } });
+  expect(sale.payments.map((x) => [x.kind, Number(x.amount)]).sort()).toEqual([
+    ["CASH", 650],
+    ["MOBILE", 1000],
+  ]);
 });

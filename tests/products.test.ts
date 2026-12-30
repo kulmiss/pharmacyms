@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { COLUMNS, productsXlsx, readProducts, unpackedSize, type ExportProduct } from "@/modules/products/excel";
 import { fullName, priceProblem, ProductFields, sameKey, searchTextOf } from "@/modules/products/rules";
-import { fromUnitBoxes, toUnitBoxes, type UnitBox } from "@/modules/products/ui/units-box";
+import { fromUnitBoxes, toUnitBoxes, withoutUnit, type UnitBox } from "@/modules/products/ui/units-box";
 
 const box = (name: string, has: string, price = "", more: Partial<UnitBox> = {}): UnitBox => ({
   name,
@@ -24,6 +24,26 @@ describe("units in the form", () => {
         { name: "pill", size: 1, price: 1.2 },
       ],
     });
+  });
+  // Bug: without the strip, a box of 100 pills became a box of 10 pills.
+  it("a unit that is taken away does not change the size of the others", () => {
+    const boxes = [box("box", "10", "100"), box("strip", "10", "11"), box("pill", "", "1.20")];
+    const sizes = (i: number) => {
+      const r = fromUnitBoxes(withoutUnit(boxes, i), 2);
+      return "units" in r ? r.units.map((u) => [u.name, u.size]) : r.wrong;
+    };
+    expect(sizes(1)).toEqual([
+      ["box", 100],
+      ["pill", 1],
+    ]);
+    expect(sizes(0)).toEqual([
+      ["strip", 10],
+      ["pill", 1],
+    ]);
+    expect(sizes(2)).toEqual([
+      ["box", 10],
+      ["strip", 1],
+    ]);
   });
   it("there and back gives the same boxes", () => {
     const boxes = [box("box", "3", "270"), box("strip", "28", "95"), box("pill", "", "")];
