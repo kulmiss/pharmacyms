@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/lib/client";
 import { usePageReady } from "@/lib/use-page-ready";
 import { Alert, Button, LinkButton, Field, Input } from "@/components/ui";
+import { many } from "@/lib/plural";
 import type { ApiData } from "@/lib/api-types";
 import type { POST as AuthForgotPost } from "@/app/api/v1/auth/forgot/route";
 
@@ -128,7 +129,7 @@ export default function ForgotPage() {
             }
             className="w-full py-1 text-center text-sm text-brand hover:underline disabled:text-slate-500 disabled:no-underline"
           >
-            {wait > 0 ? `No SMS? Send the code again in ${wait} seconds` : "No SMS? Send the code again"}
+            {wait > 0 ? `No SMS? Send the code again in ${many(wait, "second")}` : "No SMS? Send the code again"}
           </button>
         </form>
       )}

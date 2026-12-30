@@ -26,6 +26,7 @@ import {
   type Waiting,
 } from "./idb";
 import type { ReceiptData } from "./receipt";
+import { many } from "@/lib/plural";
 import { makeIndex, type Index } from "./search";
 import { canSeal, pinFits, seal } from "./seal";
 
@@ -371,7 +372,7 @@ export async function startWithPin(id: string, pin: string) {
     const rest = old.until - Date.now();
     // A rest is never longer than 1 hour. More = somebody changed the clock.
     if (rest > 0 && rest <= 3_600_000)
-      throw new Error(`Too many wrong tries. Please wait ${Math.ceil(rest / 60_000)} minutes.`);
+      throw new Error(`Too many wrong tries. Please wait ${many(Math.ceil(rest / 60_000), "minute")}.`);
     const n = old.n + 1;
     const now = { n, until: n % 5 ? 0 : Date.now() + Math.min(60, 2 ** (n / 5)) * 60_000 };
     s("kv").put({ ...all, [id]: now }, "tries");

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSWRConfig } from "swr";
 import { api, errorText, onLoggedOut } from "@/lib/client";
+import { many } from "@/lib/plural";
 import { useApp } from "./app-context";
 import { anythingTyped } from "./layers";
 import { leaveNow } from "./leave-guard";
@@ -209,8 +210,8 @@ export function IdleLogout({ minutes, onEnd }: { minutes: number; onEnd?: () => 
       footer={<Button onClick={() => setLeft(null)}>Stay logged in</Button>}
     >
       <p className="text-sm">
-        You did not use the system for a while. You will be logged out in <b>{left} seconds</b>. What is not saved will
-        be lost.
+        You did not use the system for a while. You will be logged out in <b>{many(left ?? 0, "second")}</b>. What is
+        not saved will be lost.
       </p>
     </Modal>
   );

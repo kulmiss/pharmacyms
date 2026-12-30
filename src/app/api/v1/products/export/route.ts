@@ -2,6 +2,7 @@ import { route } from "@/lib/api";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { inTurn } from "@/lib/lines";
+import { many } from "@/lib/plural";
 import { EXCEL_TYPE, productsXlsx } from "@/modules/products/excel";
 import { productInclude, toProduct } from "@/modules/products/service";
 
@@ -19,7 +20,7 @@ export const GET = route({ perm: "products.manage" }, async ({ user }) => {
     user,
     action: "product.export",
     entity: "product",
-    summary: `Downloaded ${count} products`,
+    summary: `Downloaded ${many(count, "product")}`,
   });
   return new Response(new Uint8Array(file), {
     headers: { "Content-Type": EXCEL_TYPE, "Content-Disposition": 'attachment; filename="products.xlsx"' },

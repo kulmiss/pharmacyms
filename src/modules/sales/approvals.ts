@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { inLimit } from "@/lib/sale";
 import { getSettings } from "@/lib/settings";
 import { openBox } from "./box";
+import { many } from "@/lib/plural";
 import { signKey } from "./registers";
 import { discountOf, startOf, type ApproveInput } from "./rules";
 
@@ -86,7 +87,7 @@ export async function checkPin(
   if (w.until > Date.now())
     fail(
       429,
-      `Too many wrong tries. The PIN of ${u.name} works again in ${Math.ceil((w.until - Date.now()) / 60_000)} minutes.`,
+      `Too many wrong tries. The PIN of ${u.name} works again in ${many(Math.ceil((w.until - Date.now()) / 60_000), "minute")}.`,
     );
   w.n++;
   if (w.n >= TRIES) {

@@ -33,6 +33,7 @@ import type { Product } from "@/modules/products/ui/product-form";
 import { ProductPick } from "@/modules/products/ui/product-pick";
 import { COUNT_STATUS } from "@/modules/stock/rules";
 import { ExpiryBadge, ExpiryInput } from "@/modules/stock/ui/expiry";
+import { many } from "@/lib/plural";
 import { QtyBoxes, readQty, toQtyText, type QtyText } from "@/modules/stock/ui/qty";
 import type { GET as CountGet } from "@/app/api/v1/stock/counts/[id]/route";
 
@@ -245,7 +246,7 @@ export default function CountPage() {
         title="Send to the manager?"
         text={
           left
-            ? `${left} lines are not counted. Their stock stays the same. After this you cannot change the numbers.`
+            ? `${many(left, "line is", "lines are")} not counted. The stock there stays the same. After this you cannot change the numbers.`
             : "After this you cannot change the numbers."
         }
         yes="Yes, send"
@@ -256,7 +257,7 @@ export default function CountPage() {
       <Confirm
         open={window === "yes"}
         title="Change the stock?"
-        text={`${t.data?.different ?? 0} lines are different. The stock gets the counted numbers.${left ? ` ${left} lines are not counted and stay the same.` : ""}`}
+        text={`${many(t.data?.different ?? 0, "line is", "lines are")} different. The stock gets the counted numbers.${left ? ` ${many(left, "line is", "lines are")} not counted: nothing changes there.` : ""}`}
         yes="Yes, change the stock"
         loading={busy}
         onNo={() => setWindow(null)}

@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
 import { changedLines } from "../src/lib/activity-values";
 import { activityText } from "../src/lib/activity-names";
@@ -33,4 +34,17 @@ describe("easy words (UI and UX fixes, second round)", () => {
     expect(changedLines(["a"], ["a", "b"])).toEqual([{ name: "Value", before: "a", after: "a, b" }]);
     expect(changedLines(null, null)).toEqual([]);
   });
+});
+
+// Bug: "Please wait 1 minutes.", "1 lines are not counted."
+it("no text says a number with a word for many, when the number can be 1", () => {
+  const found = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f))
+    .flatMap((f) =>
+      readFileSync(`src/${f}`, "utf8")
+        .split("\n")
+        .filter((l) => /\$?\{(left|wait|count|Math\.ceil\(.*?60_000\))\} (minutes|seconds|lines|products)\b/.test(l))
+        .map((l) => `${f}: ${l.trim()}`),
+    );
+  expect(found).toEqual([]);
 });
