@@ -19,7 +19,7 @@ export function PriceHistory({ productId, filters }: { productId?: string; filte
     { ...filters, ...(productId ? { productId } : {}) },
     !!productId,
   );
-  const price = (n: number | null) => (n === null ? "no price" : cash(n));
+  const price = (n: number | null) => (n ? cash(n) : "no price");
   const columns: Column<Change>[] = [
     { key: "at", label: "When", mobile: "sub", render: (c) => when(c.at) },
     ...(productId
@@ -47,8 +47,8 @@ export function PriceHistory({ productId, filters }: { productId?: string; filte
           <span className="text-slate-500">{price(c.oldPrice)}</span>
           <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-label="to" />
           <b className="font-medium">{price(c.newPrice)}</b>
-          {c.oldPrice !== null &&
-            c.newPrice !== null &&
+          {!!c.oldPrice &&
+            !!c.newPrice &&
             (c.newPrice > c.oldPrice ? (
               <TrendingUp className="h-4 w-4 text-amber-600" aria-label="Higher" />
             ) : (

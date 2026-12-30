@@ -14,38 +14,10 @@ import { useServerTable } from "@/lib/use-server-table";
 import type { ApiData } from "@/lib/api-types";
 import type { GET as ActivityGet } from "@/app/api/v1/activity/route";
 import type { GET as BranchesGet } from "@/app/api/v1/branches/route";
-import { actionName, activityText } from "@/lib/activity-names";
+import { ACTION_GROUPS, actionName, activityText } from "@/lib/activity-names";
 import { changedLines } from "@/lib/activity-values";
 
 type Entry = ApiData<typeof ActivityGet>["items"][number];
-
-const ACTIONS = [
-  ["", "All actions"],
-  ["login", "Logins"],
-  ["logout", "Log outs"],
-  ["password", "Passwords"],
-  ["sale", "Sales"],
-  ["return", "Returns"],
-  ["shift", "Cashier shifts"],
-  ["money_out", "Money out"],
-  ["product", "Products"],
-  ["price", "Prices"],
-  ["stock", "Stock"],
-  ["count", "Stock counts"],
-  ["transfer", "Sent between branches"],
-  ["order", "Orders"],
-  ["delivery", "Deliveries"],
-  ["supplier", "Suppliers"],
-  ["register", "Computers"],
-  ["user", "Workers"],
-  ["role", "Roles"],
-  ["branch", "Branches"],
-  ["settings", "Settings"],
-  ["feature", "Feature switches"],
-  ["message", "SMS"],
-  ["alert", "Test alerts"],
-  ["report", "Reports"],
-];
 
 export default function ActivityPage() {
   const { user, date, when, dayText } = useApp();
@@ -91,7 +63,7 @@ export default function ActivityPage() {
         filters={
           <>
             <Select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Action">
-              {ACTIONS.map(([k, l]) => (
+              {ACTION_GROUPS.map(([k, l]) => (
                 <option key={k} value={k}>
                   {l}
                 </option>

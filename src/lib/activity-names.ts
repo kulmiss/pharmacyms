@@ -1,6 +1,6 @@
 // Easy words for the Activity Log. The log saves short codes (like "settings.update"), and people see these words.
 
-const ACTION: Record<string, string> = {
+export const ACTION: Record<string, string> = {
   "alert.test": "Test alert sent",
   "branch.create": "Branch added",
   "branch.turn_off": "Branch turned off",
@@ -72,6 +72,7 @@ const ACTION: Record<string, string> = {
   "role.create": "Role added",
   "role.delete": "Role removed",
   "role.update": "Role changed",
+  "settings.setup": "First setup finished",
   "settings.update": "Settings changed",
   "system.backup": "Backup file made",
   "system.backup_open": "Backup file downloaded",
@@ -88,6 +89,37 @@ const ACTION: Record<string, string> = {
   "user.unlock": "Account unlocked",
   "user.update": "Worker changed",
 };
+
+/** The filter of the Activity Log: the start of the code, and its words. Every code above is in one of them. */
+export const ACTION_GROUPS = [
+  ["", "All actions"],
+  ["login", "Logins"],
+  ["logout", "Log outs"],
+  ["password", "Passwords"],
+  ["pin", "PINs"],
+  ["sale", "Sales"],
+  ["return", "Returns"],
+  ["shift", "Cashier shifts"],
+  ["money_out", "Money out"],
+  ["product", "Products"],
+  ["stock", "Stock"],
+  ["count", "Stock counts"],
+  ["transfer", "Sent between branches"],
+  ["order", "Orders"],
+  ["delivery", "Deliveries"],
+  ["bill", "Bills of suppliers"],
+  ["supplier", "Suppliers"],
+  ["register", "Computers"],
+  ["user", "Workers"],
+  ["role", "Roles"],
+  ["branch", "Branches"],
+  ["settings", "Settings"],
+  ["feature", "Feature switches"],
+  ["message", "SMS"],
+  ["alert", "Test alerts"],
+  ["report", "Reports"],
+  ["system", "Backups and updates"],
+];
 
 /** "settings.update" -> "Settings changed". A new code that is not in the list is still easy to read: "Sale: held". */
 export function actionName(code: string): string {

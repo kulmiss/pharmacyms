@@ -49,6 +49,9 @@ export function ProductForm({
   const [lowStock, setLow] = useState(product?.lowStock ? String(product.lowStock) : "");
   const [units, setUnits] = useState<UnitBox[]>(() => (product ? toUnitBoxes(product.units) : READY[0].units()));
   const [busy, setBusy] = useState(false);
+  // The version that this form started with. The page behind it loads new data by itself: with the newest time and the
+  // old text, a save put the change of a coworker back.
+  const [seen] = useState(product?.updatedAt);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const smallest = units.at(-1)?.name || "smallest unit";
   const medicine = f.kind === "MEDICINE";
@@ -65,7 +68,7 @@ export function ProductForm({
       const r = product
         ? await api<{ product: Product }>(`/products/${product.id}`, {
             method: "PUT",
-            body: { product: body, seen: product.updatedAt },
+            body: { product: body, seen },
           })
         : await api<{ product: Product }>("/products", { body, once });
       toast.ok("Product saved.");

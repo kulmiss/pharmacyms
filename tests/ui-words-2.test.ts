@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
 import { changedLines } from "../src/lib/activity-values";
-import { activityText } from "../src/lib/activity-names";
+import { ACTION, ACTION_GROUPS, activityText } from "../src/lib/activity-names";
 import { formatDayKey } from "../src/lib/dates";
 
 describe("easy words (UI and UX fixes, second round)", () => {
@@ -13,6 +13,13 @@ describe("easy words (UI and UX fixes, second round)", () => {
     expect(activityText("Saved counted money for Main Street, 2026-12-24", (d) => formatDayKey(d))).toBe(
       "Saved counted money for Main Street, 24 Dec 2026",
     );
+  });
+  // Backups, updates, bills and PINs could not be picked, and "Prices" never found anything.
+  it("activity log: each action has a filter, and each filter finds something", () => {
+    const starts = ACTION_GROUPS.map(([start]) => start).filter(Boolean);
+    const codes = Object.keys(ACTION);
+    expect(codes.filter((c) => !starts.some((s) => c.startsWith(s)))).toEqual([]);
+    expect(starts.filter((s) => !codes.some((c) => c.startsWith(s)))).toEqual([]);
   });
   it("activity values: only what changed, no computer words", () => {
     const old = {

@@ -1,5 +1,6 @@
 import { writeFileSync } from "fs";
 import ExcelJS from "exceljs";
+import { call, login } from "../api/helpers";
 import { test, expect } from "./fixtures";
 import { loginAs, noSideScroll, PHONES, see } from "./helpers";
 
@@ -45,6 +46,41 @@ test("the owner adds a product with box, strip, pill and changes a price @phone"
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(see(page, "12.50 KES")).toBeVisible();
   await expect(see(page, "11 KES")).toBeVisible(); // the old price, in the history
+});
+
+test("two people change the same product: the second one is asked to look again", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.owner);
+  const product = name();
+  const owner = await login(PHONES.owner);
+  const made = await call(owner, "POST", "/products", {
+    kind: "OTHER",
+    name: product,
+    units: [{ name: "piece", size: 1, price: 5, sell: true }],
+  });
+  expect(made.status, JSON.stringify(made.data)).toBe(200);
+  const p = made.data.product;
+  await page.goto(`/products/${p.id}`);
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Maker").fill("Maker two");
+  // A coworker gives it a shelf. Then this person looks at another window and comes back: the page loads by itself.
+  const other = await call(owner, "PUT", `/products/${p.id}`, {
+    product: {
+      kind: "OTHER",
+      name: product,
+      shelf: "Shelf of the coworker",
+      units: p.units.map((u: Record<string, unknown>) => ({ id: u.id, name: u.name, size: 1, price: 5, sell: true })),
+    },
+    seen: p.updatedAt,
+  });
+  expect(other.status, JSON.stringify(other.data)).toBe(200);
+  const fresh = page.waitForResponse((r) => r.url().endsWith(`/api/v1/products/${p.id}`) && r.ok());
+  await page.waitForTimeout(5100); // the page asks again at most every 5 seconds
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await fresh;
+  await expect(see(page, "Shelf of the coworker")).toBeVisible();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(see(page, "Someone else changed this product a moment ago.")).toBeVisible();
 });
 
 test("a big unit that costs more than its parts gives a warning", async ({ browser }) => {
