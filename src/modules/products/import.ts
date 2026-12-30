@@ -113,8 +113,15 @@ async function plan(user: CurrentUser, file: Buffer) {
     if (old && problems.length === count) {
       const wrong = ProductFields.safeParse(next).error?.issues[0];
       if (wrong) bad(wrong.path[0] === "units" ? "Unit 1" : "Name", wrong.message);
+      // A short list with only "pill" and its price took away the box and the strip, and their prices.
+      const lost = old.units.filter((u) => !next.units.some((x) => x.id === u.id));
       const smallest = old.units.find((u) => u.size === 1);
-      if (smallest && next.units.find((u) => u.size === 1)?.id !== smallest.id && (await wasUsed(db, old.id)))
+      if (next.units.length < old.units.length)
+        bad(
+          "Unit 1",
+          `This product also has the unit "${lost[0].name}". Please put all its units in the file. To take a unit away, open the product in the system.`,
+        );
+      else if (smallest && next.units.find((u) => u.size === 1)?.id !== smallest.id && (await wasUsed(db, old.id)))
         bad("Unit 1", smallestStays(smallest.name));
     }
     if (problems.length > count) continue;

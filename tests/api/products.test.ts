@@ -286,6 +286,23 @@ describe("Excel", () => {
     expect(p.units[0].barcode).toMatch(/^9/);
     expect(p.prices).toHaveLength(3);
   });
+  // Bug: a short price list with only the pill took away the box and its price, without a word.
+  it("a unit that is not in the file is never taken away", async () => {
+    const units = [
+      { name: "box", size: 10, price: 50 },
+      { name: "pill", size: 1, price: 6 },
+    ];
+    await make("X9", { units });
+    const only = [line("X9", "", "pill", 7)];
+    const { check } = (await send(owner, only)).data;
+    expect(check).toMatchObject({ change: 0, badRows: 1 });
+    expect(check.problems[0].text).toMatch(/^This product also has the unit "box"\. /);
+    expect((await send(owner, only, "?save=1&change=1&skipBad=1")).status).toBe(400);
+    expect((await byName("X9")).units.map((u) => Number(u.price))).toEqual([50, 6]);
+    // Another name for a unit is still fine.
+    expect((await send(owner, [line("X9", "", "pack", 50, "pill", 10, 6)], "?save=1&change=1")).status).toBe(200);
+    expect((await byName("X9")).units.map((u) => u.name)).toEqual(["pack", "pill"]);
+  });
   it("mistakes stop the save, or only the good lines are saved", async () => {
     const lines = [line("X4", "", "box", "many"), line("X5", "", "box", 5)];
     const { check } = (await send(owner, lines)).data;
