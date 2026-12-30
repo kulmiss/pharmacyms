@@ -1,3 +1,4 @@
+import { writeFileSync } from "fs";
 import ExcelJS from "exceljs";
 import { test, expect } from "./fixtures";
 import { loginAs, noSideScroll, PHONES, see } from "./helpers";
@@ -103,4 +104,34 @@ test("Excel: mistakes first, then only the good lines are saved @phone", async (
   await save.click();
   await expect(see(page, "Saved: 1 new product, 0 changed.")).toBeVisible();
   await noSideScroll(page);
+});
+
+test("Excel: a too big file, and a file that was changed after it was picked, get a clear answer", async ({
+  browser,
+}, info) => {
+  const page = await loginAs(browser, PHONES.owner);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Products");
+  ws.addRow(["Name", "Unit 1", "Price of unit 1"]);
+  ws.addRow([name(), "bottle", 80]);
+  const good = Buffer.from(await wb.xlsx.writeBuffer());
+  const path = info.outputPath("my products.xlsx");
+  await page.goto("/products/import");
+  // Before: "Is the internet working?" or "Something went wrong".
+  writeFileSync(path, Buffer.concat([good, Buffer.alloc(9_000_000)]));
+  await page.getByLabel("Excel file").setInputFiles(path);
+  await expect(page.getByText("The file is too big (6 MB max).")).toBeVisible();
+  writeFileSync(path, good);
+  await page.getByLabel("Excel file").setInputFiles(path);
+  const save = page.getByRole("button", { name: "Save 1 product" });
+  await expect(save).toBeEnabled();
+  await page.waitForTimeout(1100); // the clock of the file counts whole seconds
+  ws.addRow([name(), "bottle", 90]);
+  writeFileSync(path, Buffer.from(await wb.xlsx.writeBuffer()));
+  await save.click();
+  // Chrome does not read a changed file. Other browsers may read the new one.
+  await expect(
+    page.getByText(/^(The file was changed after you picked it\. Please pick it again\.|Saved: \d new products?.*)$/),
+  ).toBeVisible();
+  await expect(page.getByText(/internet/i)).toHaveCount(0);
 });

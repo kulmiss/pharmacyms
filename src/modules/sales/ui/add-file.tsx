@@ -5,6 +5,7 @@ import { FileUp } from "lucide-react";
 import { Alert, Button, Modal, useToast } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { errorText, sendFile } from "@/lib/client";
+import { MAX_SALES_FILE } from "@/lib/file-limits";
 import type { POST as ImportPost } from "@/app/api/v1/sell/import/route";
 
 type Part = ApiData<typeof ImportPost>;
@@ -23,7 +24,7 @@ export function AddSalesFile() {
       let all = null as Part | null;
       // A big file goes in parts. Each part starts where the last one stopped.
       for (let from: number | null = 0; from !== null;) {
-        const p: Part = await sendFile<Part>(`/sell/import?from=${from}`, file);
+        const p: Part = await sendFile<Part>(`/sell/import?from=${from}`, file, MAX_SALES_FILE);
         all = {
           ...p,
           added: p.added + (all?.added ?? 0),

@@ -1,6 +1,7 @@
 import { mkdir, writeFile, readFile } from "fs/promises";
 import { createHash, createHmac, randomBytes } from "crypto";
 import path from "path";
+import { MAX_UPLOAD } from "@/lib/file-limits";
 
 // Keeps photos (product photos, logos).
 // STORAGE=local -> a folder on this computer. STORAGE=s3 -> cloud storage.
@@ -11,7 +12,7 @@ const ALLOWED = new Map([
   ["image/webp", "webp"],
   ["image/svg+xml", "svg"],
 ]);
-export const MAX_UPLOAD = 6 * 1024 * 1024;
+export { MAX_UPLOAD };
 
 export function uploadDir() {
   return path.resolve(/*turbopackIgnore: true*/ process.env.UPLOAD_DIR || "./uploads");
@@ -71,7 +72,7 @@ function startsWithSvgTag(t: string) {
   return t.startsWith("<svg", i) && (i + 4 === t.length || /[\s>/]/.test(t[i + 4]));
 }
 
-/** Is this one of our own uploaded files? (For links saved with payments and boxes.) */
+/** Is this one of our own uploaded files? (For links saved with products and the look of the company.) */
 export function isOurFile(url: string | null | undefined) {
   if (!url) return true;
   if (/^\/api\/v1\/files\/(products|branding)\/[\w./-]+$/.test(url) && !url.includes("..")) return true;

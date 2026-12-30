@@ -1,5 +1,6 @@
 "use client";
 // Small helpers for talking to our API from the browser.
+import { MAX_UPLOAD } from "@/lib/file-limits";
 import { UPDATING_HEADER } from "@/lib/updating-words";
 
 export class ClientError extends Error {
@@ -51,6 +52,10 @@ async function readAnswer(res: Response) {
   if (res.ok || (res.status < 500 && res.status !== 401 && res.status !== 413)) throw new ClientError(0, NO_ANSWER);
   return {};
 }
+
+/** The answer has no words of our server: Caddy in front of it stops very big things by itself. */
+const noWords = (status: number) =>
+  status === 413 ? "This is too big. Please send less." : "Something went wrong. Please try again.";
 
 /** How many times this page has changed something on the server. */
 let changes = 0;
@@ -105,7 +110,7 @@ export async function api<T = unknown>(
     const marked = data.field && opts.method !== "GET" && markField(String(data.field));
     throw new ClientError(
       res.status,
-      data.error ?? "Something went wrong. Please try again.",
+      data.error ?? noWords(res.status),
       marked ? String(data.field) : undefined,
     );
   }
@@ -123,7 +128,7 @@ export const newKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)
 /**
  * A form did not pass the check of the server: mark the wrong box red and put the cursor in it.
  * Boxes that can be marked have data-field="the name in the form". Only the window on top is searched.
- * A long form uses the whole name ("sender.phone", "boxes.0.weightKg"). Gives true when the box was found.
+ * A long form uses the whole name ("places.0.name"). Gives true when the box was found.
  */
 export function markField(path: string) {
   const windows = document.querySelectorAll<HTMLElement>("[role=dialog][aria-modal=true]");
@@ -185,6 +190,7 @@ export async function upload(file: File, folder: "products" | "branding") {
     const small = await (folder === "branding" && file.type !== "image/jpeg"
       ? shrinkImage(file, 1200, "image/png")
       : shrinkImage(file));
+    notTooBig(small, MAX_UPLOAD, "photo");
     const form = new FormData();
     form.set("file", small);
     const r = await api<{ url: string }>(`/uploads?folder=${folder}`, { form });
@@ -216,17 +222,34 @@ export async function shrinkImage(
   }
 }
 
-/** Sends one whole file (Excel) as it is. */
-export async function sendFile<T>(path: string, file: File) {
+/**
+ * Looks at the size before sending. The server says "no" to a too big file before it has all of it. Then the browser
+ * often shows no answer at all, and the person only read "Is the internet working?".
+ */
+function notTooBig(file: File, max: number, what: "file" | "photo") {
+  if (file.size > max)
+    throw new ClientError(413, `The ${what} is too big (${Math.floor(max / 1024 / 1024)} MB max).`);
+}
+
+/** Sends one whole file (Excel, waiting sales) as it is. */
+export async function sendFile<T>(path: string, file: File, max = MAX_UPLOAD) {
+  notTooBig(file, max, "file");
   const res = await fetch(apiAddress(path), {
     method: "POST",
     body: file,
     headers: { "Content-Type": "application/octet-stream" },
     credentials: "same-origin",
-  }).catch(() => {
-    throw new ClientError(0, NO_ANSWER);
+  }).catch(async () => {
+    // The person saved the Excel file again after picking it. Then the browser may not read it any more.
+    const there = await file
+      .slice(0, 1)
+      .arrayBuffer()
+      .catch(() => null);
+    throw there
+      ? new ClientError(0, NO_ANSWER)
+      : new ClientError(400, "The file was changed after you picked it. Please pick it again.");
   });
   const data = await readAnswer(res);
-  if (!res.ok) throw new ClientError(res.status, data.error ?? "Something went wrong. Please try again.");
+  if (!res.ok) throw new ClientError(res.status, data.error ?? noWords(res.status));
   return data as T;
 }

@@ -7,7 +7,6 @@ import { openBox } from "./box";
 import { sellEvent } from "./events";
 import { EventInput } from "./rules";
 
-export const MAX_FILE = 30 * 1024 * 1024;
 /** One request does not take longer than this. Then the page asks for the next part. */
 const PART_MS = 15_000;
 type File = { register: { id: string; secret: string }; events: unknown[] };
