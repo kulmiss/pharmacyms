@@ -1,6 +1,6 @@
 // The day in one message, on the owner's phone (Telegram, free). Off at first: Settings > Rules.
 import { db } from "@/lib/db";
-import { dayKey, formatDayKey } from "@/lib/dates";
+import { dayKey, formatDayKey, moveDay, NIGHT_ENDS } from "@/lib/dates";
 import { isOn } from "@/lib/features";
 import { formatMoney } from "@/lib/money";
 import { READY_ROLES } from "@/lib/permissions";
@@ -32,10 +32,18 @@ export const asOwner = (timeZone: string, name = "Owner") => ({
   sessionId: "",
 });
 
+/**
+ * The day that the summary is about. A pharmacy that closes at midnight picks 00:00 or a bit later: then it is about the
+ * day that just ended. Before, it told about the new day, and all numbers were 0 every night.
+ */
+export const summaryDay = (now: Date, timeZone: string, hour: number) =>
+  hour < NIGHT_ENDS ? moveDay(dayKey(now, timeZone), -1) : dayKey(now, timeZone);
+
 export async function summaryText(now = new Date()) {
   const s = await getSettings();
   const { timeZone } = s.pharmacy;
-  const day = dayKey(now, timeZone);
+  const day = summaryDay(now, timeZone, s.dailySummary.hour);
+  const which = day === dayKey(now, timeZone) ? "today" : "yesterday";
   const scope = { from: day, to: day, branchId: null, timeZone };
   const cash = (n: number) => formatMoney(n, moneyOf(s));
   const [sum, pays, out, waits] = await Promise.all([
@@ -46,7 +54,7 @@ export async function summaryText(now = new Date()) {
   ]);
   const costs = (out?.rows ?? []).filter((r) => !r._total).reduce((n, r) => n + Number(r.cost ?? 0), 0);
   return [
-    `📊 ${s.branding.name}: today, ${formatDayKey(day, s.calendar)}`,
+    `📊 ${s.branding.name}: ${which}, ${formatDayKey(day, s.calendar)}`,
     `Net sales: ${cash(sum.net)} (${many(sum.sales, "sale")})`,
     ...pays.map((p) => `- ${p.name}: ${cash(p.net)}`),
     `Profit: ${cash(sum.profit)}`,

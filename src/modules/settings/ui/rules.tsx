@@ -2,6 +2,7 @@
 // Settings, tab Rules: the numbers and the rules of the pharmacy.
 import { useState } from "react";
 import { Alert, Button, Field, Input, Select, Toggle } from "@/components/ui";
+import { NIGHT_ENDS } from "@/lib/dates";
 import { type Settings, useSave, numberOrEmpty } from "@/modules/settings/ui/shared";
 
 export function Rules({ s, info, onSaved }: { s: Settings["settings"]; info: Settings; onSaved: () => void }) {
@@ -49,7 +50,11 @@ export function Rules({ s, info, onSaved }: { s: Settings["settings"]; info: Set
           Every day: the sales, the profit, the money by payment type, small costs, low stock and expiry.
         </p>
         {f.summaryOn && (
-          <Field label="At what time?" className="mt-3">
+          <Field
+            label="At what time?"
+            className="mt-3"
+            hint={f.summaryHour < NIGHT_ENDS ? "At night, the message is about the day that just ended." : undefined}
+          >
             <Select
               data-field="summaryHour"
               value={String(f.summaryHour)}

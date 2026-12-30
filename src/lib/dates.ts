@@ -176,6 +176,9 @@ export function datesProblem(from: string, to: string) {
   return from && to && from > to ? "This is before the From date. Please change one of them." : null;
 }
 
+/** The hours before this one belong to the night: the daily summary is then about the day that just ended. */
+export const NIGHT_ENDS = 6;
+
 /** The day some days later (or before) a day like 2026-12-24. */
 export const moveDay = (key: string, days: number) =>
   new Date(Date.parse(`${key}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);

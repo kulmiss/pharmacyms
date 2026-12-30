@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { saleMoney } from "../../src/lib/sale";
 import { sealBox } from "../../src/modules/sales/box";
 import { discountOf, startOf } from "../../src/modules/sales/rules";
+import { priceTooFine } from "../../src/modules/settings/money-change";
 import { BASE, branch, call, login, PHONES } from "./helpers";
 import { testDb } from "./db";
 
@@ -330,6 +331,11 @@ describe("a sale", () => {
     const r = await call(owner, "PATCH", "/settings", { pharmacy: { ...settings.pharmacy, currency: "USD" } });
     expect(r.status).toBe(409);
     expect((await call(owner, "PATCH", "/settings", { pharmacy: settings.pharmacy })).status).toBe(200);
+  });
+  it("fewer numbers after the dot: only when all selling prices fit", async () => {
+    await product([]); // a pill for 1.20
+    expect(await priceTooFine(testDb, 0)).toMatch(/^\d+ prices have numbers after the dot, like [\d.]+ for .+ Please/);
+    expect(await priceTooFine(testDb, 3)).toBeNull();
   });
   it("tax off: no tax in the sale", async () => {
     const p = await product([{ qty: 5, expiry: GOOD }]);

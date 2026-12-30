@@ -4,6 +4,7 @@ import { getSettings, saveSetting, DEFAULT_SETTINGS, type SettingKey } from "@/l
 import { telegramReady } from "@/modules/outside-alerts/telegram";
 import { backupStatus } from "@/lib/backup";
 import { emailReady } from "@/modules/email/config";
+import { priceTooFine } from "@/modules/settings/money-change";
 import { SettingsSchema } from "@/modules/settings/rules";
 import { emailAccountant } from "@/modules/email/alerts";
 import { logActivity } from "@/lib/activity";
@@ -42,6 +43,10 @@ export const PATCH = route({ perm: ["settings.manage", "tax.manage"] }, async ({
   const [was, now] = [before.pharmacy, data.pharmacy];
   if (now && (now.currency !== was.currency || now.decimals !== was.decimals) && (await db.sale.count({ take: 1 })))
     fail(409, "There are sales already, so the kind of money cannot change any more.", "currency");
+  if (now && now.decimals < was.decimals) {
+    const stop = await priceTooFine(db, now.decimals);
+    if (stop) fail(409, stop, "decimals");
+  }
   // A name of a mobile money service or bank that was used stays in the old sales, so its line can only be turned off.
   if (data.payments)
     for (const kind of ["mobile", "bank"] as const)
