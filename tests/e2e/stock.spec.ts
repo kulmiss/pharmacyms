@@ -394,3 +394,28 @@ test("count: the last number is saved before the count is sent", async ({ browse
   const batch = await testDb.batch.findFirstOrThrow({ where: { productId: p.id } });
   expect(batch.qty).toBe(100);
 });
+
+// Bug: on slow internet the second scan came behind the first one in the same box: "Nothing found", and both products
+// were missing in the delivery.
+test("slow internet: fast scans one after the other are all in the list", async ({ browser }) => {
+  const code = () => `9${Math.random().toString().slice(2, 14).padEnd(12, "0")}`;
+  const units = (barcode: string) => [{ name: "box", size: 1, price: 5, barcode }];
+  const codes = [code(), code(), code()];
+  const products = [];
+  for (const c of codes) products.push(await newProduct({ units: units(c) }));
+  const page = await loginAs(browser, PHONES.manager);
+  await page.goto("/stock/receive");
+  await expect(page.getByRole("combobox", { name: "Find a product" })).toBeFocused();
+  await page.route("**/api/v1/products?*", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 700));
+    await r.continue();
+  });
+  for (const c of codes) {
+    await page.keyboard.type(c, { delay: 5 });
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(250);
+  }
+  for (const [i, p] of products.entries()) await expect(see(page, `${i + 1}. ${p.name}`)).toBeVisible();
+  await expect(page.getByLabel("How many")).toHaveCount(3);
+  for (const i of [0, 1, 2]) await expect(page.getByLabel("How many").nth(i)).toHaveValue("");
+});

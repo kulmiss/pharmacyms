@@ -25,16 +25,40 @@ export function ProductPick({
   const [found, setFound] = useState<{ q: string; list: Product[] } | null>(null);
   const [sel, setSel] = useState(0);
   const [open, setOpen] = useState(false);
-  const enter = useRef(""); // the text with which Enter was pressed before the answer came (a scanner is fast)
+  // Enter came before the answer (a scanner is fast, the internet is slow). Each of these texts is searched by itself,
+  // one after the other, and the box is empty for the next scan. Before, the next scan came behind the first one.
+  const [waiting, setWaiting] = useState<string[]>([]);
+  const queue = useRef(Promise.resolve());
+  const latest = useRef(onPick);
+  useEffect(() => {
+    latest.current = onPick;
+  });
   const [failed, setFailed] = useState(""); // the text that got no answer
-  const [round, setRound] = useState(0);
   const q = text.trim();
   const pick = (p: Product) => {
     setText("");
     setFound(null);
     setOpen(false);
-    enter.current = "";
     onPick(p);
+  };
+  const search = async (q: string) =>
+    (await api<ApiData<typeof ProductsGet>>(`/products?page=1&take=8&q=${encodeURIComponent(q)}`)).products;
+  const pickLater = (q: string) => {
+    setText("");
+    setFound(null);
+    setWaiting((all) => [...all, q]);
+    queue.current = queue.current.then(async () => {
+      try {
+        const [p] = await search(q);
+        if (p) latest.current(p);
+        else toast.error(`Nothing found for "${q}".`);
+        if (!p) setText((now) => now || q); // to correct it
+      } catch (e) {
+        toast.error(errorText(e));
+        setText((now) => now || q);
+      }
+      setWaiting((all) => all.slice(1));
+    });
   };
   useEffect(() => {
     setFailed("");
@@ -42,19 +66,12 @@ export function ProductPick({
     let stop = false;
     const t = setTimeout(async () => {
       try {
-        const r = await api<ApiData<typeof ProductsGet>>(`/products?page=1&take=8&q=${encodeURIComponent(q)}`);
+        const list = await search(q);
         if (stop) return;
-        setFound({ q, list: r.products });
+        setFound({ q, list });
         setSel(0);
-        // Another text now: that Enter was not for this one.
-        const pressed = enter.current === q;
-        enter.current = "";
-        if (!pressed) return;
-        if (r.products[0]) pick(r.products[0]);
-        else toast.error(`Nothing found for "${q}".`);
       } catch (e) {
         if (stop) return;
-        enter.current = "";
         setFailed(q);
         toast.error(errorText(e));
       }
@@ -63,7 +80,7 @@ export function ProductPick({
       stop = true;
       clearTimeout(t);
     };
-  }, [q, round]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = found?.q === q ? found.list : null;
   const show = open && q.length >= 2;
   return (
@@ -100,12 +117,14 @@ export function ProductPick({
           e.preventDefault();
           if (list?.[sel]) pick(list[sel]);
           else if (list) toast.error(`Nothing found for "${q}".`);
-          else {
-            enter.current = q;
-            if (failed) setRound(round + 1);
-          }
+          else pickLater(q);
         }}
       />
+      {waiting.length > 0 && (
+        <p role="status" className="mt-1 flex items-center gap-2 text-sm text-slate-500">
+          <Spinner /> Searching {waiting.join(", ")}
+        </p>
+      )}
       {show && (
         <ul
           id={id}

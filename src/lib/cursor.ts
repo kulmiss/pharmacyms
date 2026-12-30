@@ -6,6 +6,8 @@ export function cursorTo(selector: string) {
   const at = document.activeElement;
   setTimeout(() => {
     const now = document.activeElement;
+    // The next product is typed or scanned already: half of its barcode would go in the other box.
+    if (now instanceof HTMLInputElement && now.getAttribute("role") === "combobox" && now.value) return;
     if (now === at || now === document.body) document.querySelector<HTMLElement>(selector)?.focus();
   }, 50);
 }
