@@ -20,6 +20,7 @@ export default function FeaturesPage() {
     name: string;
     enabled: boolean;
     also: { key: string; name: string }[];
+    openWork: string[];
   }>(null);
   const [busy, setBusy] = useState(false);
   const [hist, setHist] = useState(false);
@@ -32,8 +33,8 @@ export default function FeaturesPage() {
       const r = await api<Extract<ApiData<typeof FeaturesPost>, { plan: unknown }>>("/features", {
         body: { key: f.key, enabled },
       });
-      if (r.plan.also.length === 0) return apply(f.key, f.name, enabled);
-      setPlan({ key: f.key, name: f.name, enabled, also: r.plan.also });
+      if (!r.plan.also.length && !r.plan.openWork.length) return apply(f.key, f.name, enabled);
+      setPlan({ key: f.key, name: f.name, enabled, ...r.plan });
     } catch (e) {
       toast.error(errorText(e));
     }
@@ -121,7 +122,8 @@ export default function FeaturesPage() {
                 variant={plan.enabled ? "primary" : "danger"}
                 onClick={() => apply(plan.key, plan.name, plan.enabled)}
               >
-                Yes, turn {plan.enabled ? "ON" : "OFF"} all
+                Yes, turn {plan.enabled ? "ON" : "OFF"}
+                {plan.also.length ? " all" : ""}
               </Button>
             </>
           )
@@ -129,16 +131,28 @@ export default function FeaturesPage() {
       >
         {plan && (
           <div className="space-y-3 text-sm">
-            <p>
-              {plan.enabled
-                ? `${plan.name} needs these features. They will be turned ON too:`
-                : `These features need ${plan.name}. They will be turned OFF too:`}
-            </p>
-            <ul className="list-inside list-disc">
-              {plan.also.map((a) => (
-                <li key={a.key}>{a.name}</li>
-              ))}
-            </ul>
+            {plan.openWork.length > 0 && (
+              <Alert kind="warn">
+                {plan.openWork.map((x) => (
+                  <p key={x}>{x}</p>
+                ))}
+                <p>Please finish this first.</p>
+              </Alert>
+            )}
+            {plan.also.length > 0 && (
+              <>
+                <p>
+                  {plan.enabled
+                    ? `${plan.name} needs these features. They will be turned ON too:`
+                    : `These features need ${plan.name}. They will be turned OFF too:`}
+                </p>
+                <ul className="list-inside list-disc">
+                  {plan.also.map((a) => (
+                    <li key={a.key}>{a.name}</li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         )}
       </Modal>

@@ -93,6 +93,16 @@ const view = (cart: Cart, rules: Partial<Rules> = {}, pending = new Map<string, 
   viewCart(cart, new Map(list.map((p) => [p.id, p])), pending, TODAY, { ...RULES, ...rules });
 
 describe("the open sale", () => {
+  it("discounts are turned off: an old discount in the open sale does not stop the sale", () => {
+    const cart: Cart = {
+      ...addToCart(emptyCart("c"), painex.id, 10, "k"),
+      off: { kind: "percent", text: "50", why: "" },
+    };
+    const v = view(cart, { noDiscount: true });
+    expect(v.money).toMatchObject({ discount: 0, total: 11 });
+    expect([v.needsManager, v.badDiscount]).toEqual([false, false]);
+    expect(view(cart).needsManager).toBe(true);
+  });
   it("the example: 2 strips and 4 pills = 26.80", () => {
     let c = addToCart(emptyCart("s"), painex.id, 10, "a");
     c = addToCart(c, painex.id, 10, "b"); // the same again: one more

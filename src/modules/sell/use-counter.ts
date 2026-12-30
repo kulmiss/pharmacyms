@@ -97,6 +97,7 @@ export function useCart(start: Start) {
       decimals: s.money.decimals,
       blockExpired: s.blockExpired,
       maxDiscount: start.worker.maxDiscount,
+      noDiscount: s.discounts === false,
     };
     return viewCart(cart, index.byId, pending, today, rules);
   }, [cart, index, pending, today, s, start.worker.maxDiscount]);

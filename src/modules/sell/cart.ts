@@ -37,6 +37,8 @@ export type Rules = {
   blockExpired: boolean;
   /** What this worker may give without a manager. */
   maxDiscount: number;
+  /** The owner turned discounts off. A discount from before, also of a held sale, does not count any more. */
+  noDiscount?: boolean;
 };
 /** Sold here, but the server does not know it yet: smallest units for each product. */
 export type Pending = Map<string, number>;
@@ -125,7 +127,7 @@ export function viewCart(
   });
   const sums = lines.map((l) => ({ price: l.price, qty: l.line.qty, taxPercent: l.taxPercent }));
   const { subtotal } = saleMoney(sums, 0, rules.tax.inside, rules.decimals);
-  const typed = typedNumber(cart.off.text, rules.decimals) ?? 0;
+  const typed = rules.noDiscount ? 0 : (typedNumber(cart.off.text, rules.decimals) ?? 0);
   const badDiscount =
     !Number.isFinite(typed) || typed < 0 || typed > (cart.off.kind === "percent" ? 100 : Math.max(subtotal, 0));
   const discount = badDiscount ? 0 : cart.off.kind === "percent" ? percentOff(subtotal, typed, rules.decimals) : typed;

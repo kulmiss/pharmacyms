@@ -342,6 +342,19 @@ describe("between branches", () => {
     });
     await historyFits(p.id);
   });
+  it("before the part is turned off: the super admin reads that something is still on the way", async () => {
+    const admin = await login(PHONES.superAdmin);
+    const p = await product();
+    await receive(stock, [line(p.id)]);
+    const [b] = await batches(p.id);
+    const sent = await call(stock, "POST", "/transfers", { toBranchId: garden, items: [{ batchId: b.id, qty: 5 }] });
+    expect(sent.status, JSON.stringify(sent.data)).toBe(200);
+    const ask = async (enabled: boolean) =>
+      (await call(admin, "POST", "/features", { key: "transfers", enabled })).data.plan.openWork as string[];
+    expect((await ask(false))[0]).toMatch(/\d+ transfers? (is|are) on the way to a branch/);
+    expect(await ask(true)).toEqual([]);
+    expect((await call(admin, "GET", "/transfers?page=1")).status).toBe(200); // it only asked: nothing is off
+  });
   it("less came: a note is needed; more than sent is not possible", async () => {
     const { p, send } = await setup();
     const id = (await send(120)).data.transfer.id;

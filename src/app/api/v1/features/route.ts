@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { route, body, fail } from "@/lib/api";
 import { FEATURES, FEATURE_MAP, neededBy } from "@/modules/registry";
-import { getFeatures, planSwitch, applySwitch } from "@/lib/features";
+import { getFeatures, planSwitch, applySwitch, openWork } from "@/lib/features";
 import { logActivity } from "@/lib/activity";
 
 export const GET = route({ perm: "features.manage" }, async () => {
@@ -24,7 +24,13 @@ export const POST = route({ perm: "features.manage" }, async ({ req, user }) => 
   if (!Object.hasOwn(FEATURE_MAP, key)) fail(404, "Unknown feature.");
   const plan = await planSwitch(key, enabled);
   if (plan.blocked) fail(400, "This is a main feature. It is always ON.");
-  if (!confirm) return { plan: { also: plan.also.map((k) => ({ key: k, name: FEATURE_MAP[k].name })) } };
+  if (!confirm)
+    return {
+      plan: {
+        also: plan.also.map((k) => ({ key: k, name: FEATURE_MAP[k].name })),
+        openWork: enabled ? [] : await openWork([key, ...plan.also]),
+      },
+    };
   const changed = await applySwitch(key, enabled, user, note);
   await logActivity({
     user,

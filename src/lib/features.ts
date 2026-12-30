@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { many } from "./plural";
 import { FEATURES, FEATURE_MAP, dependentsOf, neededBy } from "@/modules/registry";
 
 // Feature switches are read often, so we keep a copy for a very short time.
@@ -38,6 +39,20 @@ export async function planSwitch(key: string, enabled: boolean) {
   const now = await getFeatures();
   const also = enabled ? neededBy(key).filter((k) => !now[k]) : dependentsOf(key).filter((k) => now[k]);
   return { blocked: false, also };
+}
+
+/** What is not finished in the parts that will be turned off. Nobody can finish it then: the pages are gone. */
+export async function openWork(keys: string[]): Promise<string[]> {
+  const [sent, back] = await Promise.all([
+    keys.includes("transfers") ? db.transfer.count({ where: { status: "SENT" } }) : 0,
+    keys.includes("returns") ? db.saleReturnLine.count({ where: { state: "WAITING" } }) : 0,
+  ]);
+  return [
+    ...(sent ? [`${many(sent, "transfer is", "transfers are")} on the way to a branch. Nobody can receive them.`] : []),
+    ...(back
+      ? [`${many(back, "returned product waits", "returned products wait")}. Nobody can put them on sale again.`]
+      : []),
+  ];
 }
 
 export async function applySwitch(key: string, enabled: boolean, user: { id: string; name: string }, note = "") {
