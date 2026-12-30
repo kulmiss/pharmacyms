@@ -4,7 +4,7 @@ import { useApp } from "@/components/app-context";
 import { DateBox } from "@/components/date-box";
 import { Button, Field, Input, Modal, SearchBox, useToast } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
-import { api, errorText } from "@/lib/client";
+import { api, errorText, onlyChanged } from "@/lib/client";
 import { BAD_NUMBER, typedNumber } from "@/lib/money";
 import { unitCount } from "@/lib/units";
 import { SupplierPick } from "./supplier-pick";
@@ -17,7 +17,7 @@ const SHOW = 50;
 
 /** Correct the supplier, the bill number, the last day to pay and the buying prices of a delivery. */
 export function BillForm({
-  delivery: d,
+  delivery,
   onClose,
   onSaved,
 }: {
@@ -27,6 +27,8 @@ export function BillForm({
 }) {
   const { on, money, cash } = useApp();
   const toast = useToast();
+  // How it was when the window opened: only what this person changes is saved.
+  const [d] = useState(delivery);
   const [f, setF] = useState({ supplierId: d.supplierId ?? "", billNo: d.billNo, dueDate: d.dueDate ?? "" });
   const [cost, setCost] = useState<Record<string, string>>(() =>
     Object.fromEntries(d.lines.map((l) => [l.id, String(l.cost ?? "")])),
@@ -48,7 +50,13 @@ export function BillForm({
     try {
       await api(`/deliveries/${d.id}`, {
         method: "PATCH",
-        body: { supplierId: f.supplierId || null, billNo: f.billNo, dueDate: f.dueDate || null, lines },
+        body: {
+          ...onlyChanged(
+            { supplierId: f.supplierId || null, billNo: f.billNo, dueDate: f.dueDate || null },
+            { supplierId: d.supplierId, billNo: d.billNo, dueDate: d.dueDate },
+          ),
+          lines,
+        },
       });
       toast.ok("Saved.");
       onSaved();

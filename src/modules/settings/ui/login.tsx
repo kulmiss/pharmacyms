@@ -13,7 +13,7 @@ export function LoginSafety({ s, onSaved }: { s: Settings["settings"]; onSaved: 
     wrongPasswords: String(s.loginLimits.wrongPasswords),
     lockMinutes: String(s.loginLimits.lockMinutes),
   });
-  const { busy, save } = useSave(onSaved);
+  const { busy, save } = useSave(s, onSaved);
   const can = user.isSuperAdmin;
   return (
     <div className="card max-w-2xl space-y-4 p-5">

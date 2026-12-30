@@ -24,7 +24,7 @@ export function Rules({ s, info, onSaved }: { s: Settings["settings"]; info: Set
     accountantEmail: s.accountantEmail,
     idleLogoutMinutes: s.idleLogoutMinutes,
   });
-  const { busy, save } = useSave(onSaved);
+  const { busy, save } = useSave(s, onSaved);
   return (
     <div className="card max-w-2xl space-y-4 p-5">
       <div className="grid gap-4 sm:grid-cols-2">

@@ -19,7 +19,7 @@ import {
   type Column,
 } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
-import { api, errorText, fetcher } from "@/lib/client";
+import { api, errorText, fetcher, onlyChanged } from "@/lib/client";
 import type { GET as RegistersGet } from "@/app/api/v1/registers/route";
 
 type Row = ApiData<typeof RegistersGet>["computers"][number];
@@ -92,11 +92,12 @@ function EditWindow({ r, onClose, onSaved }: { r: Row; onClose: () => void; onSa
   const toast = useToast();
   const [name, setName] = useState(r.name);
   const [active, setActive] = useState(r.active);
+  const [start] = useState({ name, active });
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
     try {
-      await api(`/registers/${r.id}`, { method: "PATCH", body: { name, active } });
+      await api(`/registers/${r.id}`, { method: "PATCH", body: onlyChanged({ name, active }, start) });
       onSaved();
     } catch (e) {
       toast.error(errorText(e));

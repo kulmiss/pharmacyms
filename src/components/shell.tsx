@@ -199,7 +199,9 @@ function useClosedGroups() {
   const flip = (g: string) =>
     setClosed((c) => {
       const next = c.includes(g) ? c.filter((x) => x !== g) : [...c, g];
-      localStorage.setItem("menu-closed", JSON.stringify(next));
+      try {
+        localStorage.setItem("menu-closed", JSON.stringify(next));
+      } catch {} // the browser keeps nothing: it works until the page is closed
       return next;
     });
   return [closed, flip] as const;
@@ -409,7 +411,9 @@ export function ThemeSwitch({ className }: { className?: string }) {
     const d = !dark;
     setDark(d);
     document.documentElement.classList.toggle("dark", d);
-    localStorage.setItem("theme", d ? "dark" : "light");
+    try {
+      localStorage.setItem("theme", d ? "dark" : "light");
+    } catch {} // the browser keeps nothing: it works until the page is closed
   };
   return (
     <button
@@ -743,7 +747,8 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [enterWaiting, setEnterWaiting] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState(0);
-  useEffect(() => setSel(0), [results.length]);
+  // Another text is another list, also when it is just as long. Before, Enter could open a wrong product.
+  useEffect(() => setSel(0), [q, deb, results.length]);
   const go = (href: string) => {
     onClose();
     leaveTo(() => router.push(href));
@@ -806,7 +811,7 @@ function QuickSearch({ open, onClose }: { open: boolean; onClose: () => void }) 
         </div>
         <div ref={list} className="max-h-[60vh] overflow-y-auto p-1">
           {!q.trim() ? (
-            <p className="p-4 text-center text-sm text-slate-500">Find a page or a worker.</p>
+            <p className="p-4 text-center text-sm text-slate-500">Find a page, a product or a worker.</p>
           ) : results.length === 0 && q.trim().length < 2 ? (
             <p className="p-4 text-center text-sm text-slate-500">Type at least 2 letters or numbers.</p>
           ) : failed && results.length === 0 ? (

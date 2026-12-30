@@ -77,6 +77,36 @@ describe("suppliers", () => {
     const p = await product();
     expect((await receive([line(p)], { supplierId: id })).status).toBe(400);
   });
+  // Bug: a window that was open for some time put back everything that a coworker had changed in the meantime.
+  it("a change of one thing leaves the other things as they are: supplier, bill, batch, branch", async () => {
+    const [id, p] = [await supplier(), await product()];
+    const put = (body: object) => call(manager, "PUT", `/suppliers/${id}`, body);
+    await put({ note: "Calls on Monday" });
+    expect((await put({ phone: "456" })).data.supplier).toMatchObject({ note: "Calls on Monday", phone: "456" });
+    expect((await put({ name: "" })).status).toBe(400);
+
+    const delivery = (await receive([line(p)], { supplierId: id, billNo: `${tag}-1` })).data.delivery.id;
+    const bill = (body: object) => call(manager, "PATCH", `/deliveries/${delivery}`, { lines: [], ...body });
+    expect((await bill({ dueDate: "2099-05-01" })).status).toBe(200);
+    expect((await bill({ billNo: `${tag}-2` })).status).toBe(200);
+    const d = (await call(manager, "GET", `/deliveries/${delivery}`)).data.delivery;
+    expect(d).toMatchObject({ supplierId: id, billNo: `${tag}-2`, dueDate: "2099-05-01" });
+
+    const b = await batchOf(p);
+    for (const body of [{ expiry: "2099-03-31" }, { batchNo: "B9" }])
+      expect((await call(manager, "PATCH", `/stock/batches/${b.id}`, body)).status).toBe(200);
+    const now = await batchOf(p);
+    expect([now.batchNo, now.expiry?.toISOString().slice(0, 10)]).toEqual(["B9", "2099-03-31"]);
+    await call(manager, "PATCH", `/stock/batches/${b.id}`, { expiry: null });
+    expect((await batchOf(p)).expiry).toBeNull();
+
+    for (const body of [{ shelf: "A1" }, { lowStock: 5 }])
+      expect((await call(manager, "PUT", `/stock/product/${p}`, body)).status).toBe(200);
+    const place = { productId: p, branchId: main };
+    expect(await testDb.productPlace.findFirst({ where: place })).toMatchObject({ shelf: "A1", lowStock: 5 });
+    await call(manager, "PUT", `/stock/product/${p}`, { shelf: null });
+    expect(await testDb.productPlace.findFirst({ where: place })).toMatchObject({ shelf: null, lowStock: 5 });
+  });
   it("rights", async () => {
     const id = await supplier();
     const tests: [string, string, string, object | undefined, number][] = [

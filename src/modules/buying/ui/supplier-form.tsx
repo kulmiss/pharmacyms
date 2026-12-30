@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Button, Field, Input, Modal, Textarea, useToast } from "@/components/ui";
-import { api, errorText } from "@/lib/client";
+import { api, errorText, onlyChanged } from "@/lib/client";
 import { useFormKey } from "@/lib/use-form-key";
 
 export type Supplier = {
@@ -34,13 +34,14 @@ export function SupplierForm({
     taxNumber: supplier?.taxNumber ?? "",
     note: supplier?.note ?? "",
   });
+  const [start] = useState(f);
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
     try {
       const r = await api<{ supplier: Supplier }>(supplier ? `/suppliers/${supplier.id}` : "/suppliers", {
         method: supplier ? "PUT" : "POST",
-        body: f,
+        body: supplier ? onlyChanged(f, start) : f,
         ...(supplier ? {} : { once }),
       });
       toast.ok("Saved.");

@@ -30,6 +30,15 @@ export const SupplierInput = z.object({
   taxNumber: text(40, "The tax number"),
   note: text(500, "The note"),
 });
+/** A change of a supplier: what is not sent stays as it is. Else an old open window puts back what a coworker changed. */
+export const SupplierChange = z.object({
+  name: SupplierInput.shape.name.optional(),
+  phone: SupplierInput.shape.phone.unwrap().optional(),
+  email: SupplierInput.shape.email.unwrap().optional(),
+  address: SupplierInput.shape.address.unwrap().optional(),
+  taxNumber: SupplierInput.shape.taxNumber.unwrap().optional(),
+  note: SupplierInput.shape.note.unwrap().optional(),
+});
 
 const price = z
   .number({ message: "Please type the buying price as a number." })
@@ -103,9 +112,10 @@ export const SupplierReturnInput = z.object({
 });
 
 /** Correct the bill of a delivery: number, last day, supplier and the buying prices. */
+/** What is not sent stays as it is. */
 export const BillInput = z.object({
-  supplierId: z.string().nullable(),
-  billNo: text(60, "The bill number"),
-  dueDate: dueDay,
+  supplierId: z.string().nullish(),
+  billNo: text(60, "The bill number").unwrap().optional(),
+  dueDate: dueDay.optional(),
   lines: z.array(z.object({ id: z.string(), cost: price })).max(5000),
 });

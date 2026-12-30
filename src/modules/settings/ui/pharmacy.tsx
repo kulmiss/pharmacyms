@@ -23,7 +23,7 @@ const Save = ({ busy, onClick }: { busy: boolean; onClick: () => void }) => (
 export function CountryAndMoney({ s, onSaved }: Props) {
   const [f, setF] = useState(toBoxes(s.pharmacy));
   const [calendar, setCalendar] = useState(s.calendar);
-  const { busy, save } = useSave(onSaved);
+  const { busy, save } = useSave(s, onSaved);
   return (
     <div className="card max-w-2xl space-y-4 p-5">
       <CountryForm value={f} onChange={setF} />
@@ -46,7 +46,7 @@ export function CountryAndMoney({ s, onSaved }: Props) {
 
 export function Tax({ s, onSaved }: Props) {
   const [f, setF] = useState(toTaxBoxes(s.tax));
-  const { busy, save } = useSave(onSaved);
+  const { busy, save } = useSave(s, onSaved);
   const { money } = useApp();
   return (
     <div className="card max-w-2xl space-y-4 p-5">
@@ -60,7 +60,7 @@ export function Tax({ s, onSaved }: Props) {
 type Place = Settings["settings"]["payments"]["mobile"][number];
 export function Payments({ s, onSaved }: Props) {
   const [f, setF] = useState(s.payments);
-  const { busy, save } = useSave(onSaved);
+  const { busy, save } = useSave(s, onSaved);
   return (
     <div className="card max-w-2xl space-y-6 p-5">
       <p className="text-sm text-slate-500">
@@ -125,7 +125,7 @@ function Places(p: { title: string; add: string; list: Place[]; saved: Place[]; 
 
 export function Receipt({ s, onSaved }: Props) {
   const [f, setF] = useState(s.receipt);
-  const { busy, save } = useSave(onSaved);
+  const { busy, save } = useSave(s, onSaved);
   return (
     <div className="card max-w-2xl space-y-4 p-5">
       <Field label="Width of the paper" hint="Look at your printer or at the paper roll.">
@@ -192,7 +192,7 @@ export function Selling({ s, onSaved }: Props) {
     bigDiscount: String(s.bigDiscount),
     manyReturns: String(s.manyReturns),
   });
-  const { busy, save } = useSave(onSaved);
+  const { busy, save } = useSave(s, onSaved);
   const box = (key: "returnDays" | "offlineDays" | "bigDiscount" | "manyReturns", label: string, hint: string) => (
     <Field label={label} hint={hint}>
       <Input data-field={key} type="number" value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} />

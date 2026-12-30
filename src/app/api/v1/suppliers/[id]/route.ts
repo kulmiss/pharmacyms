@@ -4,8 +4,8 @@ import { can } from "@/lib/auth";
 import { dayKey } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { debtsOf } from "@/modules/buying/debts";
-import { SupplierInput } from "@/modules/buying/rules";
-import { saveSupplier, switchSupplier } from "@/modules/buying/service";
+import { SupplierChange } from "@/modules/buying/rules";
+import { changeSupplier, switchSupplier } from "@/modules/buying/service";
 
 export const GET = route({ perm: "buying.view", feature: "buying" }, async ({ user, params }) => {
   const supplier = await db.supplier.findUniqueOrThrow({ where: { id: params.id } });
@@ -21,7 +21,7 @@ export const GET = route({ perm: "buying.view", feature: "buying" }, async ({ us
 });
 
 export const PUT = route({ perm: "buying.manage", feature: "buying" }, async ({ req, user, params }) => ({
-  supplier: await saveSupplier(user, await body(req, SupplierInput), params.id),
+  supplier: await changeSupplier(user, params.id, await body(req, SupplierChange)),
 }));
 
 /** A supplier is turned off, never deleted: old bills need it. */

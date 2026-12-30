@@ -6,7 +6,7 @@ import { useBranches } from "@/components/branch-pick";
 import { Badge, Button, Empty, Field, Input, Modal, Skeleton, Tabs, useToast } from "@/components/ui";
 import type { ApiData } from "@/lib/api-types";
 import { readExpiry } from "@/lib/batches";
-import { api, errorText, fetcher } from "@/lib/client";
+import { api, errorText, fetcher, onlyChanged } from "@/lib/client";
 import { BAD_NUMBER, typedNumber } from "@/lib/money";
 import { formatStock } from "@/lib/units";
 import { fullName } from "@/modules/products/rules";
@@ -146,13 +146,14 @@ function FixBatch({ batch, onClose, onDone }: { batch: Batch; onClose: () => voi
   const { calendar } = useApp();
   const [batchNo, setNo] = useState(batch.batchNo);
   const [text, setText] = useState(batch.expiry ?? "");
+  const [start] = useState({ batchNo: batch.batchNo, expiry: batch.expiry });
   const [busy, setBusy] = useState(false);
   const save = async () => {
     const expiry = readExpiry(text, calendar);
     if (expiry === "wrong") return toast.error("Please type the expiry date like 03/2027.");
     setBusy(true);
     try {
-      await api(`/stock/batches/${batch.id}`, { method: "PATCH", body: { batchNo, expiry } });
+      await api(`/stock/batches/${batch.id}`, { method: "PATCH", body: onlyChanged({ batchNo, expiry }, start) });
       toast.ok("Saved.");
       onDone();
     } catch (e) {
@@ -201,6 +202,7 @@ function PlaceForm({
   const toast = useToast();
   const [shelf, setShelf] = useState(start?.shelf ?? "");
   const [low, setLow] = useState(start?.lowStock == null ? "" : String(start.lowStock));
+  const [was] = useState({ shelf: start?.shelf ?? null, lowStock: start?.lowStock ?? null });
   const [busy, setBusy] = useState(false);
   const small = p.units.at(-1)!.name;
   const save = async () => {
@@ -208,7 +210,10 @@ function PlaceForm({
     if (Number.isNaN(lowStock)) return toast.error(`Lowest stock: ${BAD_NUMBER}`);
     setBusy(true);
     try {
-      await api(`/stock/product/${p.id}`, { method: "PUT", body: { branchId, shelf: shelf || null, lowStock } });
+      await api(`/stock/product/${p.id}`, {
+        method: "PUT",
+        body: { branchId, ...onlyChanged({ shelf: shelf || null, lowStock }, was) },
+      });
       toast.ok("Saved.");
       onDone();
     } catch (e) {

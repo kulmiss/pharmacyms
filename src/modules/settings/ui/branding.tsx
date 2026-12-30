@@ -11,7 +11,7 @@ export function Branding({ s, onSaved }: { s: Settings["settings"]; onSaved: () 
   const [b, setB] = useState(s.branding);
   const goodColor = /^#[0-9a-f]{6}$/i.test(b.brandColor);
   const photoGoes = usePhotoGoing();
-  const { busy, save } = useSave(onSaved);
+  const { busy, save } = useSave(s, onSaved);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,42rem)_minmax(0,24rem)]">
       <div className="card max-w-2xl space-y-4 p-5">

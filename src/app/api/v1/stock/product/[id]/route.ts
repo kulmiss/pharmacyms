@@ -28,23 +28,26 @@ export const GET = route({ perm: "stock.view" }, async ({ req, user, params }) =
 
 const Place = z.object({
   branchId: z.string().nullish(),
-  shelf: z.string().trim().max(40, "The shelf place is too long (40 letters max).").nullable(),
+  shelf: z.string().trim().max(40, "The shelf place is too long (40 letters max).").nullish(),
   lowStock: z
     .number({ message: "Please type the lowest stock as a number." })
     .int("The lowest stock must be a whole number.")
     .min(0, "The lowest stock cannot be less than 0.")
     .max(1_000_000_000, "The lowest stock is too big.")
-    .nullable(),
+    .nullish(),
 });
 
-/** The shelf and the lowest stock of this product in one branch. null = the same as in the product. */
+/** The shelf and the lowest stock of this product in one branch. null = the same as in the product. Not sent = no change. */
 export const PUT = route({ perm: "products.manage" }, async ({ req, user, params }) => {
   const data = await body(req, Place);
   const branchId = await workBranch(user, data.branchId);
   const p = await db.product.findUniqueOrThrow({ where: { id: params.id } });
   const key = { productId_branchId: { productId: p.id, branchId } };
   const before = await db.productPlace.findUnique({ where: key });
-  const values = { shelf: data.shelf || null, lowStock: data.lowStock };
+  const values = {
+    shelf: data.shelf === undefined ? (before?.shelf ?? null) : data.shelf || null,
+    lowStock: data.lowStock === undefined ? (before?.lowStock ?? null) : data.lowStock,
+  };
   const place = await db.productPlace.upsert({
     where: key,
     create: { productId: p.id, branchId, ...values },

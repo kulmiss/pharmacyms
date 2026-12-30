@@ -161,3 +161,71 @@ test("a worker who sees shifts but no sales; and one who has shifts but does not
   await expect(page.getByText("Nobody sells on this computer yet")).toBeVisible();
   expect(refused).toEqual([]);
 });
+
+// Bug: a settings page that was open for some time put back everything that a coworker had changed in the meantime.
+test("two people change the settings at the same time: both changes stay", async ({ browser }) => {
+  const owner = await login(PHONES.owner);
+  const read = async () => (await call(owner, "GET", "/settings")).data.settings;
+  const before = await read();
+  const page = await loginAs(browser, PHONES.superAdmin);
+  try {
+    await page.goto("/settings?tab=selling");
+    await page.getByLabel("Alert for many returns").fill("77");
+    await call(owner, "PATCH", "/settings", { returnDays: 33, receipt: { ...before.receipt, top: "From the owner" } });
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(async () => (await read()).manyReturns).toBe(77);
+    expect((await read()).returnDays).toBe(33);
+    await expect(page.getByLabel("Days to bring medicine back")).toHaveValue("33"); // the page shows it too
+
+    await page.goto("/settings?tab=receipt");
+    await page.getByLabel("Text at the bottom").fill("From the admin");
+    await call(owner, "PATCH", "/settings", { receipt: { ...before.receipt, top: "New from the owner" } });
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(async () => (await read()).receipt.bottom).toBe("From the admin");
+    expect((await read()).receipt.top).toBe("New from the owner");
+  } finally {
+    const { returnDays, manyReturns, receipt } = before;
+    await call(owner, "PATCH", "/settings", { returnDays, manyReturns, receipt });
+  }
+});
+
+// Bug: the picked line stayed when another text had just as many answers, so Enter opened a wrong product.
+test("quick search: another text starts at the first answer again", async ({ browser }) => {
+  const owner = await login(PHONES.owner);
+  const tag = `Q${unique()}`;
+  for (const name of ["Aa One", "Aa Two", "Bb One", "Bb Two"])
+    await call(owner, "POST", "/products", { name: `${name} ${tag}`, units: [{ name: "pill", size: 1, price: 1 }] });
+  const page = await loginAs(browser, PHONES.owner);
+  await page.goto("/help");
+  await page.keyboard.press("Control+k");
+  const box = page.getByRole("dialog", { name: "Search" });
+  const text = box.getByRole("textbox", { name: "Search" });
+  const picked = box.locator("[data-picked]");
+  await text.fill(`Aa ${tag}`);
+  await expect(box.getByText(`Aa Two ${tag}`)).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(picked).toContainText("Aa Two");
+  await text.fill(`Bb ${tag}`);
+  await expect(box.getByText(`Bb Two ${tag}`)).toBeVisible();
+  await expect(picked).toContainText("Bb One");
+});
+
+// Bug: a browser that keeps nothing (blocked, or full) stopped the dark mode and the groups of the menu.
+test("dark mode and the menu work in a browser that keeps nothing", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.owner);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await page.goto("/help");
+  const dark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
+  const was = await dark();
+  await page.getByRole("button", { name: "Change light or dark" }).click();
+  expect(await dark()).toBe(!was);
+  await page.locator("aside button[aria-expanded]").first().click();
+  await expect(page.locator("aside button[aria-expanded=false]")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
