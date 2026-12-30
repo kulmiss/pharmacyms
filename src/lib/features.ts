@@ -48,9 +48,15 @@ export async function openWork(keys: string[]): Promise<string[]> {
     keys.includes("returns") ? db.saleReturnLine.count({ where: { state: "WAITING" } }) : 0,
   ]);
   return [
-    ...(sent ? [`${many(sent, "transfer is", "transfers are")} on the way to a branch. Nobody can receive them.`] : []),
+    ...(sent
+      ? [
+          `${many(sent, "transfer is", "transfers are")} on the way to a branch. Nobody can receive ${sent === 1 ? "it" : "them"} then.`,
+        ]
+      : []),
     ...(back
-      ? [`${many(back, "returned product waits", "returned products wait")}. Nobody can put them on sale again.`]
+      ? [
+          `${many(back, "returned product waits", "returned products wait")}. Nobody can put ${back === 1 ? "it" : "them"} on sale again then.`,
+        ]
       : []),
   ];
 }

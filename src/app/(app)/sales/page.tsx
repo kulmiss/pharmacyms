@@ -5,6 +5,7 @@ import { useCanOpen } from "@/components/can-open";
 import { DateBox } from "@/components/date-box";
 import { Field, LinkButton, PageHeader, Select } from "@/components/ui";
 import { useAddress } from "@/lib/address";
+import { datesProblem } from "@/lib/dates";
 import { AddSalesFile } from "@/modules/sales/ui/add-file";
 import { SalesTable } from "@/modules/sales/ui/sales-table";
 
@@ -43,7 +44,7 @@ export default function SalesPage() {
         <Field label="From">
           <DateBox value={from} onChange={(e) => setFrom(e.target.value)} />
         </Field>
-        <Field label="To">
+        <Field label="To" error={datesProblem(from, to)}>
           <DateBox value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
         <Field label="Show">

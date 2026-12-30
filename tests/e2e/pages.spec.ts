@@ -3,7 +3,7 @@ import { NAV } from "../../src/components/nav";
 import { call, login, newWorker } from "../api/helpers";
 import { testDb } from "../api/db";
 import { test, expect } from "./fixtures";
-import { loginAs, noSideScroll, PHONES } from "./helpers";
+import { loginAs, noSideScroll, PHONES, see } from "./helpers";
 
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
@@ -228,4 +228,12 @@ test("dark mode and the menu work in a browser that keeps nothing", async ({ bro
   await page.locator("aside button[aria-expanded]").first().click();
   await expect(page.locator("aside button[aria-expanded=false]")).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+test('a To date before the From date: each list says it, and not only "nothing found"', async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.owner);
+  for (const path of ["/sales", "/returns", "/money-out", "/stock/moves", "/products/prices"]) {
+    await page.goto(`${path}?from=2026-12-20&to=2026-12-10`);
+    await expect(see(page, "This is before the From date."), path).toBeVisible();
+  }
 });

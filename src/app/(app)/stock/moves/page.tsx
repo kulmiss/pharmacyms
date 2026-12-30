@@ -3,6 +3,7 @@ import { BranchFilter } from "@/components/branch-pick";
 import { DateBox } from "@/components/date-box";
 import { Field, PageHeader, Select } from "@/components/ui";
 import { useAddress } from "@/lib/address";
+import { datesProblem } from "@/lib/dates";
 import { MOVE_KINDS } from "@/modules/stock/rules";
 import { MovesTable } from "@/modules/stock/ui/moves-table";
 
@@ -32,7 +33,7 @@ export default function MovesPage() {
         <Field label="From">
           <DateBox value={from} onChange={(e) => setFrom(e.target.value)} />
         </Field>
-        <Field label="To">
+        <Field label="To" error={datesProblem(from, to)}>
           <DateBox value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
       </div>

@@ -21,6 +21,7 @@ import {
 import { useAddress } from "@/lib/address";
 import type { ApiData } from "@/lib/api-types";
 import { api, errorText } from "@/lib/client";
+import { datesProblem } from "@/lib/dates";
 import { BAD_NUMBER, typedNumber } from "@/lib/money";
 import { useFormKey } from "@/lib/use-form-key";
 import { useServerTable } from "@/lib/use-server-table";
@@ -100,7 +101,7 @@ export default function MoneyOutPage() {
         <Field label="From">
           <DateBox value={from} onChange={(e) => setFrom(e.target.value)} />
         </Field>
-        <Field label="To">
+        <Field label="To" error={datesProblem(from, to)}>
           <DateBox value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
         <Field label="Show">
