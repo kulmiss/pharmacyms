@@ -190,7 +190,7 @@ export async function saveSale(reg: Register, worker: CurrentUser, data: SaleDat
           },
         });
       }
-      if (data.offline) problems.push(...(await countedAfter(tx, moves, data.at, products)));
+      if (data.offline) problems.push(...(await countedAfter(tx, reg.branchId, data, products)));
       const number = await freeNumber(tx, data.number, live, problems);
       const sale = await tx.sale.create({
         data: {
@@ -314,15 +314,16 @@ async function shortBatch(tx: Tx, branchId: string, productId: string, batches: 
 /** The shelf was counted after this sale, but before the sale arrived: then the count took it off already. */
 async function countedAfter(
   tx: Tx,
-  moves: Move[],
-  at: string,
+  branchId: string,
+  data: SaleData,
   products: Map<string, { name: string; strength: string }>,
 ) {
   const lines = await tx.stockCountLine.findMany({
     where: {
-      batchId: { in: moves.map((m) => m.batchId) },
-      countedAt: { gt: new Date(at) },
-      count: { status: { in: ["DONE", "WAITING", "OPEN"] } },
+      // Any batch of the product: the counted one can be empty now, and then this sale takes from the next one.
+      productId: { in: data.lines.map((l) => l.productId) },
+      countedAt: { gt: saneTime(data.at) },
+      count: { branchId, status: { in: ["DONE", "WAITING", "OPEN"] } },
     },
     select: { productId: true },
   });

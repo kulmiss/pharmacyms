@@ -595,6 +595,33 @@ describe("the lists", () => {
 describe("things from a computer without internet", () => {
   const lock = async () => (await start(reg)).settings.lock as string;
   const problem = async (id: string) => (await saved(id))!.problem;
+  it("the shelf was counted before the sale arrived: a manager reads that it must be counted again", async () => {
+    const shelf = `${tag} late`;
+    const p = await product(
+      [
+        { qty: 10, expiry: "2098-01-31" },
+        { qty: 50, expiry: GOOD },
+      ],
+      { shelf },
+    );
+    const early = sale(reg, [{ productId: p, unitSize: 10, qty: 1 }], { offline: true });
+    const count = (await call(manager, "POST", "/stock/counts", { shelf })).data.count;
+    const lines = (await call(manager, "GET", `/stock/counts/${count.id}?page=1`)).data.lines;
+    expect(lines).toHaveLength(2);
+    // The customer took the 10 pills of the first batch. The worker sees that they are gone, and types only that.
+    const gone = lines.find((l: object) => JSON.stringify(l).includes("2098-01-31"));
+    const put = { lineId: gone.id, counted: 0 };
+    expect((await call(manager, "PUT", `/stock/counts/${count.id}/lines`, put)).status).toBe(200);
+    expect((await call(manager, "POST", `/stock/counts/${count.id}/decide`, { answer: "yes" })).status).toBe(200);
+    expect((await send(reg, "sale", early)).status).toBe(200);
+    // The sale took 10 of the second batch, so the system has 10 too few now.
+    expect(await left(p)).toEqual([0, 40]);
+    expect(await problem(early.id)).toContain("was counted after this sale, but before the sale arrived");
+    // A sale after the counting is normal.
+    const after = sale(reg, [{ productId: p, unitSize: 1, qty: 1 }], { offline: true });
+    expect((await send(reg, "sale", after)).status).toBe(200);
+    expect(await problem(after.id)).toBe("");
+  });
   it("the PIN of a manager comes later, locked: a right one is a yes, a wrong one is a problem", async () => {
     const p = await product([{ qty: 100, expiry: GOOD }]);
     const key = await lock();

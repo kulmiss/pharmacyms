@@ -430,6 +430,7 @@ model StockCountLine {
   countedAt DateTime?
 
   @@unique([countId, batchId])
+  @@index([productId, countedAt]) // a sale that arrives late looks if the shelf was counted in between
 }
 
 model Transfer {
