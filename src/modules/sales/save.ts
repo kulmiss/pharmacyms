@@ -280,8 +280,9 @@ function checkPayments(data: SaleData, total: number, decimals: number, places: 
 
 /** The shift of the sale. A sale from before without its shift (it never came) gets one, so it is not lost. */
 async function shiftFor(tx: Tx, reg: Register, worker: CurrentUser, data: SaleData, live: boolean, problems: string[]) {
-  // Nobody closes the shift while we save: else its cash is counted without this sale.
-  await tx.$queryRaw`SELECT id FROM "Shift" WHERE id = ${data.shiftId} FOR SHARE`;
+  // Nobody closes the shift while we save: else its cash is counted without this sale. And one sale at a time:
+  // two late sales of a closed shift both count its cash again, and with a shared lock each waited for the other.
+  await tx.$queryRaw`SELECT id FROM "Shift" WHERE id = ${data.shiftId} FOR UPDATE`;
   const shift = await tx.shift.findUnique({ where: { id: data.shiftId } });
   if (shift && shift.registerId === reg.id) {
     if (shift.closedAt && live) fail(409, "This shift is closed. Please open a new one.");

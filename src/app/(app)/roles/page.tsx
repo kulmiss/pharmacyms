@@ -285,7 +285,7 @@ function RoleEditor({
         open={del}
         danger
         title="Remove this role?"
-        text="This cannot be undone."
+        text="You cannot get it back."
         yes="Yes, remove"
         loading={busy}
         onNo={() => setDel(false)}

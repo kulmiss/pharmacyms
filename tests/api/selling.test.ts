@@ -516,6 +516,24 @@ describe("shifts", () => {
     expect([Number(s.expectedCash), Number(s.difference)]).toEqual([300, -102]);
     expect((await start(r)).shift).toBeNull();
   });
+  it("late sales of a closed shift, all at the same moment: none fails, and the cash is right", async () => {
+    const r = await register();
+    const id = await open(r, 0);
+    const list = await Promise.all(Array.from({ length: 6 }, () => product([{ qty: 100, expiry: GOOD }])));
+    const end = { id, at: now(), worker: { id: ids[cashier], token: "" }, countedCash: 0, note: "" };
+    expect((await send(r, "close", end)).status).toBe(200);
+    // Other products in each sale, so they do not wait for each other at the stock.
+    for (let round = 1; round <= 5; round++) {
+      const all = await Promise.all(
+        list.map((p) =>
+          send(r, "sale", sale(r, [{ productId: p, unitSize: 10, qty: 1 }], { shiftId: id, offline: true })),
+        ),
+      );
+      expect(all.map((x) => x.status)).toEqual(list.map(() => 200));
+      const s = await testDb.shift.findUniqueOrThrow({ where: { id } });
+      expect(Number(s.expectedCash)).toBe(round * list.length * 11);
+    }
+  });
 });
 
 describe("the lists", () => {
