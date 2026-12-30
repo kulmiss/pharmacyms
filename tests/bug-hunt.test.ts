@@ -4,6 +4,9 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSyn
 import { tmpdir } from "os";
 import { join } from "path";
 import { typedNumber } from "../src/lib/money";
+import { cleanPhone } from "../src/lib/phone";
+import { readExpiry } from "../src/lib/batches";
+import { latinDigits } from "../src/lib/digits";
 
 describe("numbers that people type", () => {
   it.each([
@@ -27,6 +30,27 @@ describe("numbers that people type", () => {
   it.each(["1.000", "12.500", "150.000", "-1.000"])("%j can be a thousand: not clear", (t) =>
     expect(typedNumber(t)).toBeNaN(),
   );
+  // Bug: a phone in Arabic or Hindi types its own numbers, and no price or payment could be typed.
+  it.each([
+    ["٥٠", 50],
+    ["١٬٢٥٠٫٥", 1250.5],
+    ["۱۲۵", 125],
+    ["५०", 50],
+    ["1,00,000", 100000],
+    ["12,34,567.50", 1234567.5],
+  ])("%j is %j", (typed, n) => expect(typedNumber(typed)).toBe(n));
+  it("other numbers in a phone and in an expiry date", () => {
+    expect(cleanPhone("٠٧٠٠ ١١١")).toBe("0700111");
+    expect(readExpiry("٠٣/٢٠٢٧")).toBe("2027-03-31");
+    expect(latinDigits("Äpfel ٣")).toBe("Äpfel 3");
+  });
+  // Bug: 1,500 in Tunisia is one and a half dinar. It was saved as 1500.
+  it("money with 3 numbers after the dot: 1,500 is not clear", () => {
+    expect(typedNumber("1,500", 3)).toBeNaN();
+    expect(typedNumber("1,500.000", 3)).toBe(1500);
+    expect(typedNumber("0,500", 3)).toBe(0.5);
+    expect(typedNumber("1500", 3)).toBe(1500);
+  });
   it("money with 3 numbers after the dot: 1.500 is one and a half", () => {
     expect(typedNumber("1.500", 3)).toBe(1.5);
     expect(typedNumber("0.500")).toBe(0.5);

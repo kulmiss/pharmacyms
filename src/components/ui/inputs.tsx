@@ -8,13 +8,21 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import clsx from "clsx";
+import { latinDigits } from "@/lib/digits";
 
 // ---------- Form fields ----------
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...p },
   ref,
 ) {
-  return <input ref={ref} className={clsx("input", className)} {...p} />;
+  // A box for numbers: "٥٠" from an Arabic keyboard is 50.
+  const numbers = p.inputMode === "numeric" || p.inputMode === "decimal" || p.inputMode === "tel";
+  const onChange: typeof p.onChange = (e) => {
+    const v = latinDigits(e.target.value);
+    if (v !== e.target.value) e.target.value = v;
+    p.onChange?.(e);
+  };
+  return <input ref={ref} className={clsx("input", className)} {...p} {...(numbers && p.onChange && { onChange })} />;
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(

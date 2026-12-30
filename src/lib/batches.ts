@@ -1,5 +1,6 @@
 // Batches and expiry dates. Plain rules with no database, so the counter and the server do the same.
 import { formatDayKey, moveDay, type Calendar } from "./dates";
+import { latinDigits } from "./digits";
 
 /** A day like "2027-03-31". The expiry day is the LAST good day. null = this product does not expire. */
 export type Day = string;
@@ -46,7 +47,9 @@ const key = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "
  * A full day works too, in the date style of the pharmacy: "24/12/2027". Empty = null. Not clear = "wrong".
  */
 export function readExpiry(text: string, calendar?: Calendar): Day | null | "wrong" {
-  const t = text.trim().replace(/[\s.\-\\]+/g, "/");
+  const t = latinDigits(text)
+    .trim()
+    .replace(/[\s.\-\\]+/g, "/");
   if (!t) return null;
   const n = t.split("/").map((x) => (/^\d+$/.test(x) ? Number(x) : NaN));
   if (n.some(Number.isNaN)) return "wrong";

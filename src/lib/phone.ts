@@ -1,10 +1,11 @@
 // Phone numbers. We keep every phone in full form, like +254700111222.
+import { latinDigits } from "./digits";
 
 /** phoneLengthMax is only there when the length changes in a country (Germany: 10 to 11). */
 export type PhoneRule = { phoneCode: string; phoneLength: number; phoneLengthMax?: number | null };
 
 export function cleanPhone(input: string) {
-  return input.replace(/[^\d+]/g, "");
+  return latinDigits(input).replace(/[^\d+]/g, "");
 }
 
 /** The numbers to look for when someone searches a phone. Phones are saved as +254712..., but workers

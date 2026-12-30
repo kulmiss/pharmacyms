@@ -1,4 +1,5 @@
 // Money. One pharmacy uses one kind of money (Settings > Country and money).
+import { latinDigits } from "./digits";
 
 export function toNum(v: unknown): number {
   if (v == null) return 0;
@@ -10,11 +11,14 @@ export function toNum(v: unknown): number {
  * Reads a number a person typed. "1,000" and "1,000.50" are thousands, "12,5" is 12.5.
  * Empty = null. Not a clear number = NaN (then show BAD_NUMBER, never save it as 0 or empty).
  * "1.000" is a thousand in many countries, and 1 in others. So it is not clear, except for money that has 3 numbers
- * after the dot (decimals = 3).
+ * after the dot (decimals = 3). There "1,500" is not clear: 1500 in Kuwait, and one and a half in Tunisia.
+ * "1,00,000" is a hundred thousand in India and Pakistan.
  */
 export function typedNumber(v: unknown, decimals = 2): number | null {
-  const s = String(v ?? "").replace(/\s/g, "");
+  const s = latinDigits(String(v ?? "")).replace(/\s/g, "");
   if (!s) return null;
+  if (decimals >= 3 && /^-?[1-9]\d{0,2},\d{3}$/.test(s)) return NaN;
+  if (/^-?[1-9]\d?(,\d\d)+,\d{3}(\.\d*)?$/.test(s)) return Number(s.replace(/,/g, ""));
   if (/^-?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s)) return Number(s.replace(/,/g, ""));
   if (decimals < 3 && /^-?[1-9]\d{0,2}\.\d\d0$/.test(s)) return NaN;
   if (/^-?\d*[.,]?\d+$|^-?\d+[.,]$/.test(s)) return Number(s.replace(",", "."));

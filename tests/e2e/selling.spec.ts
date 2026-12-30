@@ -424,3 +424,19 @@ test("a scan while the cursor is in a box for numbers", async ({ browser }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toContainText("This is a barcode, not money.");
 });
+
+// Bug: a tablet in Arabic types ٣ for 3. No number, money or PIN could be typed.
+test("numbers of an Arabic keyboard", async ({ browser }) => {
+  const p = await newProduct();
+  const page = await counter(browser);
+  await add(page, p.name);
+  await page.getByLabel(`${p.name}: how many`).fill("٣");
+  await page.getByTestId("find").click();
+  await expect(page.getByLabel(`${p.name}: how many`)).toHaveValue("3");
+  await page.getByTestId("pay").click();
+  await page.getByTestId("given").pressSequentially("٥٠٠");
+  await expect(page.getByTestId("given")).toHaveValue("500");
+  await page.getByTestId("finish").click();
+  await paid(page);
+  await page.goto("/");
+});
