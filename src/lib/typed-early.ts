@@ -1,10 +1,8 @@
 // On a slow phone a page shows before its code is there. People (and scanners) type at once, and when the code came,
 // React emptied the box: the code of the first customer was lost. This keeps what was typed and types it again.
 
-type Early = {
-  boxes: Map<HTMLInputElement, { value: string; enter: boolean; first: string | null }>;
-  stop: () => void;
-};
+type Typed = { value: string; enter: boolean; first: string | null };
+type Early = { boxes: Map<HTMLInputElement, Typed>; knows: (box: HTMLInputElement) => boolean; stop: () => void };
 declare global {
   interface Window {
     typedEarly?: Early;
@@ -14,29 +12,29 @@ declare global {
 /**
  * Runs in the page before any other code. Only text boxes: a tick or a press shows by itself that nothing happened.
  *
- * A box can start in the middle of a scan: React empties it after some letters (we see that at the next key), and the
- * rest of the scan comes into the empty box. Then the text is the first part and the rest, and the Enter waits for it.
+ * "props" is what React knows about a box. It is there a moment before the box works, so we look at the text in it:
+ * when React knows another text than the box shows, the box does not work yet, and React will empty it.
+ * This can happen in the middle of a scan (we see an empty box at the next key), and the rest of the scan comes into
+ * the empty box. Then the text is the first part and the rest, and the Enter waits for it.
  */
 export const typedEarlyScript = `(function(){var m=new Map();
-function marked(t){return Object.keys(t).some(function(k){return k.indexOf("__reactProps")===0})}
+function props(t){var k=Object.keys(t).find(function(k){return k.indexOf("__reactProps")===0});return k&&t[k]}
+function knows(t){var p=props(t);return !!p&&(p.value==null||String(p.value)===t.value)}
 function text(t){return t instanceof HTMLInputElement&&!/^(checkbox|radio|file)$/.test(t.type)}
 function typed(e){var t=e.target,k=m.get(t);if(!text(t))return;
-if(!marked(t))m.set(t,{value:t.value,enter:false,first:null});
-else if(k)k.value=k.first===null?t.value:k.first+t.value}
+if(k&&k.first!==null)k.value=k.first+t.value;else m.set(t,{value:t.value,enter:false,first:null})}
 function key(e){var t=e.target,k=m.get(t);if(!text(t))return;
-if(!marked(t)){if(e.key==="Enter"&&t.value)m.set(t,{value:t.value,enter:true,first:null});return}
-if(!k)return;
-if(k.first===null&&!t.value)k.first=k.value;
-if(e.key!=="Enter")return;
-if(k.first===null||t.form)m.delete(t);
-else{k.enter=true;e.preventDefault();e.stopPropagation()}}
+if(k&&k.first===null&&!t.value&&props(t))k.first=k.value;
+if(e.key!=="Enter"||!k&&!t.value)return;
+if(props(t)&&(t.form||knows(t)&&(!k||k.first===null))){m.delete(t);return}
+if(!k)m.set(t,k={value:t.value,enter:true,first:null});k.enter=true;
+if(props(t)){e.preventDefault();e.stopPropagation()}}
 document.addEventListener("input",typed,true);document.addEventListener("keydown",key,true);
-window.typedEarly={boxes:m,stop:function(){document.removeEventListener("input",typed,true);document.removeEventListener("keydown",key,true)}}})()`;
+window.typedEarly={boxes:m,knows:knows,stop:function(){document.removeEventListener("input",typed,true);document.removeEventListener("keydown",key,true)}}})()`;
 
 const setText = (box: HTMLInputElement, value: string) =>
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, value);
 
-/** React puts its own mark on a box, and a moment later it empties the box. After that the box works. */
 const marked = (box: HTMLInputElement) => Object.keys(box).some((k) => k.startsWith("__reactProps"));
 
 /** Some pages start in two steps: the menu works, and the boxes are still only a picture. A scan then was lost. */
@@ -44,6 +42,8 @@ const pictures = () =>
   [...document.querySelectorAll<HTMLInputElement>("input:not([type=checkbox],[type=radio],[type=file])")].some(
     (box) => !marked(box),
   );
+/** After the last box has its mark, it can still be emptied for a moment. */
+const MORE_MS = 1000;
 
 /** The menu works now: wait for the boxes of the page (at most 15 seconds), and type the text again. */
 export function typeAgain() {
@@ -51,22 +51,31 @@ export function typeAgain() {
   if (!early) return;
   delete window.typedEarly;
   const end = Date.now() + 15_000;
-  const since = new Map<HTMLInputElement, number>(); // when we first saw the mark
+  let last = Date.now(); // when a box was still only a picture
+  const again = new Set<HTMLInputElement>(); // these got their text one more time
   const look = () => {
-    for (const [box, { value, enter }] of early.boxes) {
+    for (const [box, typed] of early.boxes) {
+      const { value, enter } = typed;
       if (box.isConnected && !marked(box)) continue;
-      const first = since.get(box) ?? Date.now();
-      since.set(box, first);
-      // Not emptied yet. Some boxes keep their text by themselves: then there is nothing to do.
-      if (box.isConnected && box.value === value && Date.now() - first < 1000) continue;
+      if (box.isConnected && value && !(early.knows(box) && (box.value === value || again.has(box)))) {
+        // React does not know this text. Before, we waited 1 second for React to empty the box. But it does that only
+        // when the page changes: with a slow list that was later, and then nobody typed the text again.
+        // First nothing and then the text: for React, the same text again is no change.
+        for (const t of ["", value]) {
+          setText(box, t);
+          box.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        again.add(box);
+        early.boxes.set(box, { value, enter, first: null }); // look again in a moment if React has it now
+        continue;
+      }
       early.boxes.delete(box);
-      if (!box.isConnected || !value || box.value === value) continue;
-      setText(box, value);
-      box.dispatchEvent(new Event("input", { bubbles: true }));
       // After React has taken the text.
-      if (enter) setTimeout(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      if (enter && value && box.isConnected)
+        setTimeout(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     }
-    if ((early.boxes.size || pictures()) && Date.now() < end) setTimeout(look, 30);
+    if (pictures()) last = Date.now();
+    if ((early.boxes.size || Date.now() - last < MORE_MS) && Date.now() < end) setTimeout(look, 30);
     else early.stop();
   };
   look();

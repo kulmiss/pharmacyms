@@ -23,6 +23,10 @@ const report = (rows: ReportRow[], branchName = "All branches") => ({
   ],
   rows,
 });
+const days = (rows: ReportRow[]) => ({
+  ...report(rows),
+  columns: [{ key: "name", label: "Name", day: true as const }],
+});
 
 async function pdfOf(r: ReturnType<typeof report>) {
   const res = await reportToPdf(r, "Care");
@@ -43,6 +47,13 @@ function streams(pdf: Buffer) {
   }
   return out.join("\n");
 }
+
+/** The normal letters of the PDF, without spaces. */
+const letters = (pdf: Buffer) =>
+  [...streams(pdf).matchAll(/<([0-9a-f]+)>/g)]
+    .map((m) => Buffer.from(m[1], "hex").toString("latin1"))
+    .join("")
+    .replace(/\s/g, "");
 
 describe("R19-1 report PDF with Amharic names", () => {
   it("puts a font with Amharic letters in the PDF and uses it for the Amharic name", async () => {
@@ -88,6 +99,10 @@ describe("UI hunt 6: files look like the screen", () => {
     ["Bengali", "মোহাম্মদ", /NotoSansBengali/],
     ["Thai", "ยาแก้ปวด", /NotoSansThai/],
     ["Hebrew", "תרופה", /NotoSansHebrew/],
+    ["Chinese", "阿莫西林胶囊", /NotoSansSC/],
+    ["Chinese of Taiwan", "臺灣藥局", /NotoSansSC/],
+    ["Japanese", "ロキソニン錠", /NotoSansSC/],
+    ["Korean", "타이레놀", /NotoSansKR/],
   ])("%s letters are in the PDF, not question marks", async (_, name, font) => {
     const s = (await pdfOf(report([{ name, total: 1 }]))).toString("latin1");
     expect(font.test(s)).toBe(true);
@@ -97,9 +112,9 @@ describe("UI hunt 6: files look like the screen", () => {
 
   it("every font file that the PDF can ask for is there", async () => {
     // One letter of each kind. A missing file would stop the whole report.
-    const name = "ሀبאԱაअঅਅઅஅఅಅഅඅกກကក ş";
+    const name = "ሀبאԱაअঅਅઅஅఅಅഅඅกກကក ş中한";
     const s = (await pdfOf(report([{ name, total: 1 }]))).toString("latin1");
-    expect(new Set(s.match(/NotoSans[A-Za-z]*-Regular/g)).size).toBe(19);
+    expect(new Set(s.match(/NotoSans[A-Za-z]*-Regular/g)).size).toBe(21);
   });
 
   it("nothing is never -0", () => {
@@ -107,7 +122,7 @@ describe("UI hunt 6: files look like the screen", () => {
   });
 
   const excel = async (calendar?: "ethiopian") => {
-    const r = report([{ name: "2026-12-24", total: 5 }]);
+    const r = days([{ name: "2026-12-24" }]);
     const res = await reportToXlsx(r, "Care", calendar);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await res.arrayBuffer());
@@ -121,6 +136,20 @@ describe("UI hunt 6: files look like the screen", () => {
     expect(ws.getCell("A2").value).toBe("All branches. From 1 Jan 2026 to 2 Jan 2026.");
     expect(ws.pageSetup).toMatchObject({ fitToPage: true, fitToWidth: 1, fitToHeight: 0 });
   });
+  // Bug: a batch with the number "2026-12-24" was shown as "24 Dec 2026", and "2024-11" as "Nov 2024".
+  it("a text that only looks like a date stays as it is", async () => {
+    const r = report([{ name: "2026-12-24", total: 5 }]);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await (await reportToXlsx(r, "Care")).arrayBuffer());
+    expect(wb.worksheets[0].getCell("A6").value).toBe("2026-12-24");
+    expect(letters(await pdfOf(r))).toContain("2026-12-24");
+    expect(letters(await pdfOf(days([{ name: "2026-12-24" }])))).toContain("24Dec2026");
+  });
+  // Bug: a note with two lines had a "?" between them.
+  it("a note with two lines is one line in the PDF", async () => {
+    const page = letters(await pdfOf(report([{ name: "First line\nsecond", total: 5 }])));
+    expect(page).toContain("Firstlinesecond");
+  });
   it("Excel uses Ethiopian dates when the company does", async () => {
     expect((await excel("ethiopian")).getCell("A6").value).toBe("15 Tahsas 2019");
   });
@@ -129,9 +158,8 @@ describe("UI hunt 6: files look like the screen", () => {
 it("the time under the PDF is the time of the pharmacy", async () => {
   vi.useFakeTimers({ now: new Date("2026-01-02T22:30:00Z"), toFake: ["Date"] });
   try {
-    const page = streams(await pdfOf({ ...report([]), timeZone: "Africa/Nairobi" } as ReturnType<typeof report>));
-    const hex = [...page.matchAll(/<([0-9a-f]+)>/g)].map((m) => Buffer.from(m[1], "hex").toString("latin1")).join("");
-    expect(hex.replace(/\s/g, "")).toContain("Madeon3Jan2026,01:30");
+    const page = letters(await pdfOf({ ...report([]), timeZone: "Africa/Nairobi" } as ReturnType<typeof report>));
+    expect(page).toContain("Madeon3Jan2026,01:30");
   } finally {
     vi.useRealTimers();
   }

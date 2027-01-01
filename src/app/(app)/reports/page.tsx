@@ -187,7 +187,8 @@ function Table({ type, qs, canExport }: { type: string; qs: string; canExport: b
     if (v === null || v === undefined || v === "") return "";
     if (c.type === "money") return formatAmount(v, data.decimals);
     if (c.type === "percent") return `${v}%`;
-    return c.type === "number" ? Number(v).toLocaleString("en-US") : dayText(String(v));
+    if (c.type === "number") return Number(v).toLocaleString("en-US");
+    return c.day ? dayText(String(v)) : String(v);
   };
   const total = data.rows.find((r) => r._total);
   const rows = data.rows.filter((r) => !r._total);

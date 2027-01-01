@@ -6,6 +6,8 @@ export type ReportColumn = {
   label: string;
   /** Numbers stand on the right. money = with the numbers after the dot of the pharmacy. */
   type?: "money" | "number" | "percent";
+  /** A day like 2026-12-24. Only these are shown as a date: a batch number can look like one too ("2026-12"). */
+  day?: true;
 };
 export type ReportRow = Record<string, ReportValue | boolean> & { _total?: boolean };
 

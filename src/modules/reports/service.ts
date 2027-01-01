@@ -204,6 +204,7 @@ const MAX_DAYS = 366 * 5;
 const money = (key: string, label: string): ReportColumn => ({ key, label, type: "money" });
 const count = (key: string, label: string): ReportColumn => ({ key, label, type: "number" });
 const text = (key: string, label: string): ReportColumn => ({ key, label });
+const day = (key: string, label: string): ReportColumn => ({ key, label, day: true });
 
 const SUM_COLUMNS = (cost: boolean): ReportColumn[] => [
   count("sales", "Sales"),
@@ -292,14 +293,14 @@ export function cutReport(r: Report, limit: number): Report {
 
 type Ctx = { scope: Scope; settings: Settings; cost: boolean; today: string; everywhere: boolean };
 /** Days, weeks or months. Weeks and months are made from days, so they also work with the Ethiopian calendar. */
-async function overTime(c: Ctx, groupOf: (day: string) => string, label: string): Promise<Made> {
+async function overTime(c: Ctx, groupOf: (day: string) => string, when: ReportColumn): Promise<Made> {
   const groups = new Map<string, Sums>();
   for (const { day, ...sums } of await salesByDay(c.scope)) {
     const key = groupOf(day);
     groups.set(key, addSums(groups.get(key) ?? NOTHING, sums));
   }
   return {
-    columns: [text("when", label), ...SUM_COLUMNS(c.cost)],
+    columns: [when, ...SUM_COLUMNS(c.cost)],
     rows: [...groups].map(([when, s]) => ({ when, ...hide(s, c.cost) })),
     totals: SUM_KEYS,
   };
@@ -311,9 +312,9 @@ const branchNames = async () =>
   new Map((await db.branch.findMany({ select: { id: true, name: true } })).map((b) => [b.id, b.name]));
 
 const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
-  sales_day: (c) => overTime(c, (d) => d, "Day"),
-  sales_week: (c) => overTime(c, mondayOf, "Week from"),
-  sales_month: (c) => overTime(c, (d) => monthOf(d, c.settings.calendar).name, "Month"),
+  sales_day: (c) => overTime(c, (d) => d, day("when", "Day")),
+  sales_week: (c) => overTime(c, mondayOf, day("when", "Week from")),
+  sales_month: (c) => overTime(c, (d) => monthOf(d, c.settings.calendar).name, text("when", "Month")),
   async sales_branch(c) {
     const rows = await salesBy(c.scope, "branch");
     return {
@@ -453,7 +454,7 @@ const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
         text("name", "Supplier"),
         text("phone", "Phone"),
         count("bills", "Open bills"),
-        text("due", "First to pay on"),
+        day("due", "First to pay on"),
         money("overdue", "Too late"),
         money("debt", "We owe"),
       ],
@@ -490,7 +491,7 @@ const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
     ]);
     return {
       columns: [
-        text("day", "Day"),
+        day("day", "Day"),
         text("reason", "What for"),
         text("who", "Who"),
         ...branchColumn(c),
@@ -529,7 +530,7 @@ const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
     ]);
     return {
       columns: [
-        text("day", "Closed on"),
+        day("day", "Closed on"),
         text("who", "Cashier"),
         ...branchColumn(c),
         money("expected", "Must be there"),
@@ -596,7 +597,7 @@ const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
         text("name", "Product"),
         text("batch", "Batch"),
         ...branchColumn(c),
-        text("expiry", "Expiry date"),
+        day("expiry", "Expiry date"),
         count("left", "Days left"),
         text("qty", "In stock"),
         ...(c.cost ? [money("cost", "Buying price")] : []),
@@ -629,7 +630,9 @@ const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
     };
   },
   async slow(c) {
-    const days = Math.max(1, Math.round((dateOf(c.scope.to).getTime() - dateOf(c.scope.from).getTime()) / 864e5) + 1);
+    // Days that are still to come have no sales. Before, a To date in the future made every product "slow".
+    const end = c.scope.to > c.today ? c.today : c.scope.to;
+    const days = Math.max(1, Math.round((dateOf(end).getTime() - dateOf(c.scope.from).getTime()) / 864e5) + 1);
     const rows = await db.$queryRaw<
       {
         name: string;
@@ -660,10 +663,10 @@ const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
       columns: [
         text("name", "Product"),
         text("qty", "In stock"),
-        text("since", "In stock since"),
+        day("since", "In stock since"),
         text("sold", "Sold in these dates"),
         count("enough", "Enough for (days)"),
-        text("last", "Last sold"),
+        day("last", "Last sold"),
         ...(c.cost ? [money("cost", "Buying price")] : []),
       ],
       rows: rows.map((r) => ({
@@ -705,7 +708,7 @@ const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
     const states: Record<string, string> = { WAITING: "Waits", BACK: "On sale again", GONE: "Thrown away" };
     return {
       columns: [
-        text("day", "Day"),
+        day("day", "Day"),
         text("number", "Sale"),
         text("name", "Product"),
         text("qty", "How many"),
@@ -746,7 +749,7 @@ const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
     ]);
     return {
       columns: [
-        text("day", "Day"),
+        day("day", "Day"),
         text("number", "Sale"),
         text("who", "Who"),
         text("yes", "Said yes"),
@@ -789,7 +792,7 @@ const MAKE: Record<ReportType, (c: Ctx) => Promise<Made>> = {
     ]);
     return {
       columns: [
-        text("day", "Day"),
+        day("day", "Day"),
         text("number", "Sale"),
         text("who", "Who sold"),
         text("by", "Who cancelled"),

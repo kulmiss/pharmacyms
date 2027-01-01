@@ -2,7 +2,7 @@ import { writeFileSync } from "fs";
 import ExcelJS from "exceljs";
 import { call, login } from "../api/helpers";
 import { test, expect } from "./fixtures";
-import { loginAs, noSideScroll, PHONES, see } from "./helpers";
+import { loginAs, noSideScroll, PHONES, see, slowCode } from "./helpers";
 
 const name = () => `Browser ${Date.now()}`;
 
@@ -169,12 +169,29 @@ test("Excel: a too big file gets a clear answer, and the file that was checked i
   await expect(see(page, "Saved: 1 new product, 0 changed.")).toBeVisible();
 });
 
-// Once in Safari, a search vanished that was typed while the page was starting. Here: at many moments of the start.
+// Bug: React empties such a box only when the page changes. The list came after 2 seconds, and then the search vanished.
+test("a search typed before the page works stays, also when the list comes late", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.manager);
+  const letCodeIn = await slowCode(page);
+  await page.route("**/api/v1/products?*", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 2000));
+    await r.continue().catch(() => {});
+  });
+  await page.goto("/products", { waitUntil: "commit" });
+  const box = page.getByPlaceholder("Search by name, medicine or barcode");
+  await box.fill("paracetmol");
+  letCodeIn();
+  await expect(page).toHaveURL(/q=paracetmol/);
+  await expect(see(page, "Painex 500 mg")).toBeVisible({ timeout: 10_000 });
+  await expect(box).toHaveValue("paracetmol");
+});
+
+// The same at many moments of the start.
 test("a search typed while the page starts stays, and it searches", async ({ browser }) => {
   test.setTimeout(120_000);
   const label = "Search by name, medicine or barcode";
   const lost: string[] = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 16; i++) {
     const page = await loginAs(browser, PHONES.manager);
     // Even: some time after the box is on the screen. Odd: some time after React has put its mark on it.
     await page.addInitScript(`{

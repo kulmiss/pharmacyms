@@ -4,7 +4,7 @@ import path from "path";
 import { excelFile, type Book } from "@/lib/excel-file";
 import { breathe, inTurn } from "@/lib/lines";
 import { formatDate, formatDayKey, type Calendar } from "@/lib/dates";
-import type { Report, ReportValue } from "./types";
+import type { Report, ReportColumn, ReportValue } from "./types";
 
 /** pdfkit keeps the current font size and font in fields that its types do not list. */
 type PdfInside = { _fontSize: number; _font: { ascender: number } };
@@ -36,6 +36,8 @@ const SCRIPTS: [name: string, letters: RegExp, bold?: boolean][] = [
   ["Lao", /[\u0E81-\u0EDF]/],
   ["Myanmar", /[\u1000-\u109F]/],
   ["Khmer", /[\u1780-\u17F9]/],
+  ["KR", /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]/], // Korean
+  ["SC", /[\u2E80-\u312F\u31F0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/], // Chinese, Japanese
 ];
 const fontFile = (name: string, bold: boolean) =>
   path.join(process.cwd(), "assets/fonts", `NotoSans${name}-${bold ? "Bold" : "Regular"}.ttf`);
@@ -45,9 +47,13 @@ const RIGHT_TO_LEFT = ["Arabic", "Hebrew"];
 const SIGNS: Record<string, string> = { "\u2212": "-", "\u2264": "<=", "\u2265": ">=", "\u2192": "->" };
 
 // Cut a text into pieces of one font. Spaces stay with the piece before. font "" = the normal letters.
-// Letters of a font we do not have (like Chinese) become "?".
+// Letters of a font we do not have (like small pictures) become "?".
 function pieces(typed: string) {
-  const text = typed.normalize("NFC").replace(/[\u2212\u2264\u2265\u2192]/g, (c) => SIGNS[c]);
+  // A note can have more than one line. In a table it is one line.
+  const text = typed
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .replace(/[\u2212\u2264\u2265\u2192]/g, (c) => SIGNS[c]);
   const wide = WIDE.test(text.replace(/[\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC]/g, ""));
   const out: { font: string; t: string }[] = [];
   for (const ch of text) {
@@ -117,9 +123,9 @@ async function addSheet(wb: Book, r: Report, company: string, calendar: Calendar
   });
   // A real date in Excel: it looks like on the screen (24 Dec 2026) and can still be sorted.
   // Excel does not know the Ethiopian calendar, so there it is a text.
-  const cell = (v: ReportValue | boolean, type?: string): ReportValue | Date => {
+  const cell = (v: ReportValue | boolean, c: ReportColumn): ReportValue | Date => {
     if (typeof v === "boolean") return v ? "Yes" : "No";
-    if (type || typeof v !== "string" || !DAY.test(v)) return v ?? "";
+    if (!c.day || typeof v !== "string" || !DAY.test(v)) return v ?? "";
     return calendar === "ethiopian" ? formatDayKey(v, calendar) : new Date(`${v}T00:00:00Z`);
   };
   const add = (values: (ReportValue | Date)[], font?: Partial<ExcelJS.Font>) => {
@@ -141,7 +147,7 @@ async function addSheet(wb: Book, r: Report, company: string, calendar: Calendar
   head.commit();
   for (const [n, row] of r.rows.entries()) {
     const line = add(
-      r.columns.map((c, i) => (row._total && i === 0 ? "Total" : cell(row[c.key], c.type))),
+      r.columns.map((c, i) => (row._total && i === 0 ? "Total" : cell(row[c.key], c))),
       row._total ? { bold: true } : undefined,
     );
     line.eachCell((c) => {
@@ -246,7 +252,7 @@ async function addPages(doc: PDFKit.PDFDocument, r: Report, company: string, cal
   const sum = widths.reduce((a, b) => a + b, 0);
   const colW = widths.map((w) => (w / sum) * W);
   const rowH = 18;
-  const fmt = (v: ReportValue | boolean, t?: string) =>
+  const fmt = (v: ReportValue | boolean, { type: t, day }: ReportColumn) =>
     v == null || v === ""
       ? ""
       : t === "money"
@@ -254,7 +260,7 @@ async function addPages(doc: PDFKit.PDFDocument, r: Report, company: string, cal
             minimumFractionDigits: r.decimals,
             maximumFractionDigits: r.decimals,
           })
-        : DAY.test(String(v))
+        : day && DAY.test(String(v))
           ? formatDayKey(String(v), calendar)
           : String(v);
 
@@ -291,7 +297,7 @@ async function addPages(doc: PDFKit.PDFDocument, r: Report, company: string, cal
     let x = 36;
     for (let i = 0; i < n; i++) {
       const c = r.columns[i];
-      const v = row._total && i === 0 ? "Total" : fmt(row[c.key], c.type);
+      const v = row._total && i === 0 ? "Total" : fmt(row[c.key], c);
       write(v, !!row._total, x + 4, y + 5, { width: colW[i] - 8, align: c.type ? "right" : "left" });
       x += colW[i];
     }

@@ -188,6 +188,25 @@ describe("the numbers", () => {
       cost: 270,
     });
   });
+  it("slow products: days that are still to come do not count", async () => {
+    const units = [{ name: "tube", size: 1, price: 50 }];
+    const name = `Fasty cream ${Date.now()}`;
+    const productId = (await call(owner, "POST", "/products", { name, taxPercent: 0, units })).data.product.id;
+    const line = { productId, unitSize: 1, qty: 10, cost: 30, batchNo: "Q1", expiry: "2099-01-31" };
+    expect((await call(manager, "POST", "/deliveries", { kind: "START", lines: [line] })).status).toBe(200);
+    await sellLines(await openBox(), [{ productId, unitSize: 1, qty: 1, price: 50, taxPercent: 0 }]);
+    // 1 sold in about 2 days: the other 9 are enough for about 18 days. With the next 300 days it was "slow".
+    const day = (plus: number) => new Date(Date.now() + plus * 864e5).toISOString().slice(0, 10);
+    const r = await call(owner, "GET", `/reports/slow?from=${day(-1)}&to=${day(300)}`);
+    expect(r.status).toBe(200);
+    expect(JSON.stringify(r.data.rows)).not.toContain(name);
+  });
+  it("only real days are shown as days: a batch number like 2024-11 stays as it is", async () => {
+    const { columns } = await report("expiry");
+    const dayOf = (key: string) => columns.find((c: { key: string }) => c.key === key)?.day;
+    expect(dayOf("expiry")).toBe(true);
+    expect(dayOf("batch")).toBeUndefined();
+  });
 });
 
 describe("rights", () => {
