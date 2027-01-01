@@ -54,7 +54,12 @@ export default function BranchesPage() {
           },
           { key: "address", label: "Address", wide: true, sort: (b) => b.address, render: (b) => b.address || "–" },
           { key: "phone", label: "Phone", render: (b) => b.phone || "–" },
-          { key: "hours", label: "Opening hours", wide: true, render: (b) => b.hours || "–" },
+          {
+            key: "hours",
+            label: "Opening hours",
+            wide: true,
+            render: (b) => <span className="whitespace-pre-line">{b.hours || "–"}</span>,
+          },
           {
             key: "workers",
             label: "Workers",

@@ -433,13 +433,16 @@ describe("expiry, low stock and what to buy", () => {
 });
 
 describe("the first stock from Excel", () => {
-  const file = async (rows: Record<string, string | number>[]) => {
+  const file = async (rows: Record<string, string | number | Date>[]) => {
     const res = await fetch(`${BASE}/api/v1/stock/first`, { headers: { authorization: `Bearer ${owner}` } });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await res.arrayBuffer());
     const ws = wb.worksheets[0];
     const head = (ws.getRow(1).values as string[]).slice(1);
-    for (const r of rows) ws.addRow(head.map((h) => r[h] ?? ""));
+    for (const r of rows)
+      ws.addRow(head.map((h) => r[h] ?? "")).eachCell((c) => {
+        if (c.value instanceof Date) c.numFmt = "d-mmm";
+      });
     return Buffer.from(await wb.xlsx.writeBuffer());
   };
   const send = async (token: string, body: Buffer, q: string) => {
@@ -504,6 +507,27 @@ describe("the first stock from Excel", () => {
     expect((await send(stock, good, "")).status).toBe(403);
     await testDb.branch.update({ where: { id: b.id }, data: { active: false } });
     expect((await send(owner, Buffer.from("no excel"), `branchId=${b.id}`)).status).toBe(400);
+  });
+  it("0 is the same as empty, and a batch number that Excel made a date is a mistake", async () => {
+    const [none, some] = [await product({}), await product({})];
+    const row = {
+      "Product code": some.id,
+      "Number of unit 1": 1,
+      "Expiry date": "03/2098",
+      "Buying price of unit 1": 1,
+    };
+    const b = await testDb.branch.create({ data: { name: `${tag} Zero` } });
+    const f = await file([{ "Product code": none.id, "Number of unit 1": 0 }, row]);
+    expect((await send(owner, f, `branchId=${b.id}`)).data.check).toMatchObject({
+      lines: 1,
+      products: 1,
+      problems: [],
+    });
+    // The date looks like a good batch number ("2024-11-01"), but the box says something else.
+    const day = { ...row, "Batch number": new Date("2024-11-01T00:00:00Z") };
+    const { problems } = (await send(owner, await file([day]), `branchId=${b.id}`)).data.check;
+    expect(problems).toEqual([expect.objectContaining({ column: "Batch number" })]);
+    await testDb.branch.update({ where: { id: b.id }, data: { active: false } });
   });
   it("cheap pills: the delivery has boxes, and the price of a box can be corrected exactly", async () => {
     const p = await product({

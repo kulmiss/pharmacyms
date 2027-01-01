@@ -34,6 +34,9 @@ test("the super admin changes About us: customers see it only after Publish", as
   // There is one website, so two windows of this test would change each other's words. One browser is enough.
   test.skip(info.project.name !== "desktop");
   const words = `We are here since 1998, ${Date.now()}.`;
+  // Bug: customers saw "{company}", and the two lines as one.
+  const review = { name: "Amina", city: "", text: "I like {company}.\nThey are kind." };
+  await call(await login(PHONES.superAdmin), "PUT", "/website", { ...DEFAULT_WEBSITE, reviews: [review] });
   const page = await loginAs(browser, PHONES.superAdmin, contextOptions);
   await page.goto("/website");
   await page.getByRole("button", { name: "About us (its own page)" }).click();
@@ -58,6 +61,9 @@ test("the super admin changes About us: customers see it only after Publish", as
   await customer.reload();
   await expect(customer.getByText(words)).toBeVisible();
   await noSideScroll(customer);
+  await customer.goto("/");
+  const pharmacy = await customer.locator("footer .logo").innerText();
+  expect(await customer.locator("blockquote").innerText()).toBe(`I like ${pharmacy}.\nThey are kind.`);
 });
 
 test.afterAll(async () => {

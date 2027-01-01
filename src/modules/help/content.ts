@@ -26,7 +26,7 @@ export const COMPANY_WORD = "{{company}}";
 
 /** Puts the company name in place of {{company}} in every text of a topic. */
 export function fillCompany(t: HelpTopic, company: string): HelpTopic {
-  const f = (x: string) => x.replaceAll(COMPANY_WORD, company);
+  const f = (x: string) => x.split(COMPANY_WORD).join(company);
   const blocks = t.blocks.map((b): HelpBlock => {
     if ("p" in b) return { p: f(b.p) };
     if ("steps" in b) return { steps: b.steps.map(f) };

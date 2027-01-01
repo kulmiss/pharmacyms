@@ -85,7 +85,7 @@ export default function ShiftPage() {
                 <span>Difference</span> <Difference n={s.difference} />
               </div>
             )}
-            {s.note && <p className="pt-1 text-slate-500">Note: {s.note}</p>}
+            {s.note && <p className="whitespace-pre-line pt-1 text-slate-500">Note: {s.note}</p>}
           </div>
           <div className="card space-y-1.5 p-4 text-sm">
             <h2 className="mb-2 font-semibold">Paid with</h2>

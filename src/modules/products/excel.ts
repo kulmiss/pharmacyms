@@ -77,6 +77,12 @@ export const COLUMNS: Col[] = [
   ...Array.from({ length: UNITS }, (_, i) => unitCols(i + 1)).flat(),
 ];
 
+/** The columns with words or codes. A day is never right here. */
+const TEXT_KEYS: Key[] = [
+  ...["name", "generic", "brand", "strength", "form", "groupName", "maker", "shelf"],
+  ...Array.from({ length: UNITS }, (_, i) => [`unit${i + 1}`, `barcode${i + 1}`]).flat(),
+];
+
 export type ExportProduct = Omit<ProductInput, "units" | "photoUrl" | "kind"> & {
   kind: string;
   units: { name: string; size: number; price: number; sell: boolean; barcode: string | null }[]; // big first
@@ -87,8 +93,8 @@ export async function productsXlsx(products: ExportProduct[], opts: { examples?:
   return excelFile(async (wb) => {
     const ws = wb.addWorksheet("Products", { views: [{ state: "frozen", ySplit: 1, xSplit: 1 }] });
     ws.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
-    // Barcodes are text: Excel would change a long number to 5.9E+12, or take away the first 0.
-    for (let n = 1; n <= UNITS; n++) ws.getColumn(`barcode${n}`).numFmt = "@";
+    // Text stays text: Excel would change a long barcode to 5.9E+12, and the shelf "1-2" to the 2nd of January.
+    for (const key of TEXT_KEYS) ws.getColumn(key).numFmt = "@";
     const head = ws.addRow(COLUMNS.map((c) => c.label));
     head.height = 32;
     head.eachCell((c) => {
@@ -230,6 +236,22 @@ function cellText(v: ExcelJS.CellValue): string {
   return String(v);
 }
 
+/** What a person sees in the cell, when that is not the number inside it. */
+function shownText(v: ExcelJS.CellValue, format = ""): string {
+  const inner = v && typeof v === "object" && "result" in v ? (v.result as ExcelJS.CellValue) : v;
+  const look = format.replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
+  // Typed "15%": Excel keeps 0.15. Before, the tax was 0.15 percent, and a cream with the strength "1%" had "0.01".
+  if (typeof inner === "number" && look.includes("%")) return `${cellText(inner * 100)}%`;
+  // Typed "03/2027": Excel shows "Mar-27" and keeps the 1st of March. But it means the whole month.
+  if (inner instanceof Date && look && !/d/i.test(look) && /y/i.test(look)) return cellText(inner).slice(0, 7);
+  return cellText(v);
+}
+const isDay = (v: ExcelJS.CellValue) =>
+  v instanceof Date || (!!v && typeof v === "object" && "result" in v && (v.result as unknown) instanceof Date);
+
+/** For a column with words or codes, like the batch number: "2-24" can be a day now, and nobody knows what it was. */
+export const DAY_NOT_TEXT = "Excel changed this to a date. Make the cell a text, and type it again.";
+
 const MAX_UNPACKED = 150 * 1024 * 1024;
 const TOO_BIG = "This Excel file is too big. Please make smaller files.";
 
@@ -297,21 +319,25 @@ async function openFile(data: Buffer) {
   return reader;
 }
 
+/** days = the columns where Excel has a day in this line, not a text. */
+export type SheetRow = { row: number; cells: Map<string, string>; days: Set<string> };
+
 /** All lines of the first page of the file: { "column name": text }, with the number of the line in Excel. */
 export async function readSheet(
   data: Buffer,
   heads: string[] = [], // the names of the columns are put in here, as they stand in the file
-): Promise<{ row: number; cells: Map<string, string> }[]> {
+): Promise<SheetRow[]> {
   if (data.subarray(0, 2).toString("latin1") !== "PK")
     fail(400, "This is not an Excel file. Please save it as Excel (.xlsx) and try again.");
   if (unpackedSize(data) > MAX_UNPACKED) fail(400, TOO_BIG);
-  const out: { row: number; cells: Map<string, string> }[] = [];
+  const out: SheetRow[] = [];
   let names: string[] = [];
   try {
     for await (const sheet of await openFile(data)) {
       let n = 0;
       for await (const row of sheet) {
-        const texts = ((row.values ?? []) as ExcelJS.CellValue[]).map((v) => cellText(v).trim());
+        const values = (row.values ?? []) as ExcelJS.CellValue[];
+        const texts = values.map((v, i) => (v == null ? "" : shownText(v, row.getCell(i).numFmt).trim()));
         if (++n % 500 === 0) await breathe();
         if (!texts.some(Boolean)) continue;
         if (!names.length) {
@@ -323,6 +349,7 @@ export async function readSheet(
         out.push({
           row: row.number,
           cells: new Map(names.map((name, i) => [name, (texts[i] ?? "").slice(0, 1000).toWellFormed()])),
+          days: new Set(names.filter((_, i) => isDay(values[i]))),
         });
       }
     }
@@ -362,8 +389,11 @@ export async function readProducts(data: Buffer, decimals: number) {
       if (v) given.add(key);
       return v;
     };
+    for (const key of TEXT_KEYS)
+      if (line.days.has(plain(COLUMNS.find((c) => c.key === key)!.label))) bad(key, DAY_NOT_TEXT);
     const number = (key: Key, what: string) => {
-      const n = typedNumber(get(key), decimals);
+      const text = get(key);
+      const n = typedNumber(key === "taxPercent" ? text.replace(/\s*%$/, "") : text, decimals);
       if (n !== null && Number.isNaN(n)) bad(key, `${what} must be a number.`);
       return n !== null && Number.isNaN(n) ? null : n;
     };

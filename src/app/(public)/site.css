@@ -66,8 +66,13 @@
       margin-top: 0;
     }
     .lines {
-      white-space: pre-line;
       overflow-wrap: anywhere;
+    }
+    /* Most texts are typed in a big box. A new line there is a new line here. */
+    .lines,
+    main p,
+    main blockquote {
+      white-space: pre-line;
     }
     .photo {
       display: block;

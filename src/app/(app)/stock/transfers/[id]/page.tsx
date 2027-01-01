@@ -89,7 +89,7 @@ export default function TransferPage() {
           </span>
         )}
       </div>
-      {t.note && <Alert>{t.note}</Alert>}
+      {t.note && <Alert className="whitespace-pre-line">{t.note}</Alert>}
       {mayReceive && (
         <Alert>Count what came. Is a number different? Press &quot;Other number&quot; and type what really came.</Alert>
       )}

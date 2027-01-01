@@ -55,6 +55,9 @@ describe("website texts", () => {
   });
   it("fills in the name of the pharmacy", () => {
     expect(site({}).t("top.text")).toContain("Welcome to Hill Pharmacy.");
+    // Every box that knows {company} fills it in. The words of a customer did not.
+    const review = { name: "Sara", city: "", text: "I like {company}." };
+    expect(site({ reviews: [review] }).reviews[0].text).toBe("I like Hill Pharmacy.");
   });
   it("finds a word in {} that the system does not know", () => {
     expect(wrongWord("Hello {company}")).toBeNull();

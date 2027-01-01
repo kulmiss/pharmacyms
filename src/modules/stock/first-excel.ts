@@ -8,7 +8,7 @@ import { breathe, inTurn } from "@/lib/lines";
 import { typedNumber } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { bigFirst } from "@/lib/units";
-import { readSheet, type RowProblem } from "@/modules/products/excel";
+import { DAY_NOT_TEXT, readSheet, type RowProblem } from "@/modules/products/excel";
 import { fullName, MAX_UNITS, plain } from "@/modules/products/rules";
 import { saveDelivery, type DeliveryData } from "./deliveries";
 
@@ -83,7 +83,7 @@ async function read(file: Buffer) {
   );
   const problems: RowProblem[] = [];
   const out: DeliveryData["lines"] = [];
-  for (const { row, cells } of lines) {
+  for (const { row, cells, days } of lines) {
     const get = (name: string) => cells.get(col(name)) ?? "";
     const count = problems.length;
     const bad = (column: string, text: string) => problems.push({ row, column, text });
@@ -102,13 +102,16 @@ async function read(file: Buffer) {
       if (!p.units[i]) return n ? bad(`Number of unit ${i + 1}`, `This product has no unit ${i + 1}.`) : undefined;
       qty += n * p.units[i].size;
     });
+    // "0" is the same as empty. Before, a list with a 0 for each product that is not there was full of mistakes.
+    if (!qty && problems.length === count) continue;
+    if (days.has(col("Batch number"))) bad("Batch number", DAY_NOT_TEXT);
     const expiry = readExpiry(get("Expiry date"), calendar);
     if (expiry === "wrong") bad("Expiry date", "Please type it like 03/2027.");
     if (!expiry && p.kind === "MEDICINE") bad("Expiry date", "Please type the expiry date.");
     const price = typedNumber(get("Buying price of unit 1"), pharmacy.decimals);
     if (price === null) bad("Buying price of unit 1", "Please type the buying price. Type 0 when you do not know it.");
     else if (Number.isNaN(price) || price < 0) bad("Buying price of unit 1", "Please type a clear number.");
-    if (problems.length > count || !qty) continue;
+    if (problems.length > count) continue;
     // In the biggest unit that fits: "12 boxes for 2.50", not "12,000 pills for 0.003". Else nobody could correct it.
     const { size } = p.units.find((u) => qty % u.size === 0)!;
     out.push({

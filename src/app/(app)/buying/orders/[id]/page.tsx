@@ -159,7 +159,7 @@ export default function OrderPage() {
       ) : (
         <>
           <Badge color={ORDER_STATUS[o.status]?.color}>{ORDER_STATUS[o.status]?.label ?? o.status}</Badge>
-          {o.note && <Alert>{o.note}</Alert>}
+          {o.note && <Alert className="whitespace-pre-line">{o.note}</Alert>}
           {deliveries.length > 0 && (
             <p className="text-sm">
               Deliveries:{" "}

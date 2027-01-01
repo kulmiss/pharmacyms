@@ -1,7 +1,7 @@
 import { execFileSync } from "child_process";
 import { readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
-import { HELP_TOPICS, topicsFor, topicsOfPage, topicText } from "@/modules/help/content";
+import { fillCompany, HELP_TOPICS, topicsFor, topicsOfPage, topicText } from "@/modules/help/content";
 import { NAV } from "@/components/nav";
 import { READY_ROLES } from "@/lib/permissions";
 
@@ -20,6 +20,11 @@ const GENERAL = HELP_TOPICS.filter((t) => t.part === "general").map((t) => t.id)
 describe("Help guide", () => {
   it("every role sees all general topics", () => {
     for (const r of READY_ROLES) for (const g of GENERAL) expect(ids(r.key)).toContain(g);
+  });
+
+  it("any name of the pharmacy is right in the help, also with a $", () => {
+    const topic = { ...HELP_TOPICS[0], blocks: [{ p: "We are {{company}}." }] };
+    expect(fillCompany(topic, "Save $$ & $& Go").blocks[0]).toEqual({ p: "We are Save $$ & $& Go." });
   });
 
   it("a cashier sees no owner work", () => {

@@ -186,6 +186,38 @@ test("a search typed before the page works stays, also when the list comes late"
   await expect(box).toHaveValue("paracetmol");
 });
 
+// Bug: only text boxes were typed again. A list went back to "All", a note was empty, and of 2 dates only one stayed.
+test("dates, a list and a note filled in before the page works stay", async ({ browser }) => {
+  const page = await loginAs(browser, PHONES.owner);
+  const letCodeIn = await slowCode(page);
+  await page.goto("/reports", { waitUntil: "commit" });
+  await page.getByLabel("From").fill("2026-12-05");
+  await page.getByLabel("To", { exact: true }).fill("2026-12-06");
+  letCodeIn();
+  await expect(page).toHaveURL(/from=2026-12-05&to=2026-12-06/);
+
+  const second = await loginAs(browser, PHONES.owner);
+  const letItIn = await slowCode(second);
+  await second.goto("/sales", { waitUntil: "commit" });
+  const how = second.locator("main select").first();
+  const value = await how.locator("option").last().getAttribute("value");
+  await how.selectOption(value);
+  letItIn();
+  await expect(second).toHaveURL(new RegExp(`=${value}`));
+  await expect(how).toHaveValue(value!);
+
+  const third = await loginAs(browser, PHONES.manager);
+  const letAllIn = await slowCode(third);
+  await third.goto("/stock/receive", { waitUntil: "commit" });
+  await third.locator("main textarea").fill("Two boxes were open.");
+  letAllIn();
+  await third.waitForFunction(() => {
+    const box = document.querySelector("main textarea")!;
+    const key = Object.keys(box).find((k) => k.startsWith("__reactProps"));
+    return !!key && (box as unknown as Record<string, { value: string }>)[key].value === "Two boxes were open.";
+  });
+});
+
 // The same at many moments of the start.
 test("a search typed while the page starts stays, and it searches", async ({ browser }) => {
   test.setTimeout(120_000);

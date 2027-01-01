@@ -200,7 +200,10 @@ export function siteTexts(site: WebsiteSettings, fill: Record<keyof typeof FILL_
     questions: (site.questions ?? FIRST_QUESTIONS)
       .filter((x) => x.q.trim() && x.a.trim())
       .map((x) => ({ q: full(x.q), a: full(x.a) })),
-    reviews: site.reviews.filter((r) => r.text.trim()),
+    // The box under "What they say" promises that {company} is filled in. Before, customers saw "{company}".
+    reviews: site.reviews
+      .filter((r) => r.text.trim())
+      .map((r) => ({ name: full(r.name), city: full(r.city), text: full(r.text) })),
     own: site.own.map((o) => ({ ...o, title: full(o.title), text: full(o.text) })),
     /** The parts that show, from top to bottom. */
     parts: partOrder(site).filter((p) => !site.hidden.includes(p)),
